@@ -9,6 +9,7 @@ import { findMediaLayer, hasMedia, mediaLayers } from '../document/media'
 import { createGroupLayer, createRegion, duplicateLayer, findLayer, groupLayer, insertLayer, moveLayer, removeLayer, setLayerProps } from '../document/ops'
 import { makeView } from '../lib/view'
 import { OPEN_EFFECT_PICKER, isTextEntry } from './events'
+import { AboutDialog } from './AboutDialog'
 import { CanvasDialog } from './CanvasDialog'
 import { ExportDialog } from './ExportDialog'
 import { Icon } from './icons'
@@ -32,6 +33,7 @@ export function TitleBar() {
   const loop = useSession((s) => s.loop)
   const [open, setOpen] = useState<number | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [about, setAbout] = useState(false)
   const [canvasDialog, setCanvasDialog] = useState<'new' | 'format' | null>(null)
   const [maximized, setMaximized] = useState(false)
   const barRef = useRef<HTMLElement>(null)
@@ -82,6 +84,8 @@ export function TitleBar() {
     {
       label: 'Fichier',
       items: [
+        { label: 'À propos de Supernatural Studio', run: () => setAbout(true) },
+        'sep',
         { label: 'Nouveau projet…', shortcut: 'Ctrl+N', run: () => setCanvasDialog('new') },
         { label: 'Ouvrir…', shortcut: 'Ctrl+O', run: () => void actions.openMedia() },
         { label: 'Remplacer le média…', run: () => void actions.replaceMedia(), disabled: !replaceable },
@@ -223,11 +227,11 @@ export function TitleBar() {
   return (
     <header className={`titlebar${mac ? ' mac' : ''}`} ref={barRef} data-tauri-drag-region>
       {/* Logo seul, dans une case carrée (le nom est dans le titre de la fenêtre). */}
-      <div className="tb-brand" title="Supernatural Studio" data-tauri-drag-region>
-        <svg className="tb-logo" viewBox="0 0 1375 1375" role="img" aria-label="Supernatural Studio" data-tauri-drag-region>
+      <button className="tb-brand" title="À propos" onClick={() => setAbout(true)}>
+        <svg className="tb-logo" viewBox="0 0 1375 1375" role="img" aria-label="Supernatural Studio">
           <path fill="currentColor" d="M1230 395L730 1145H230V645L980 145L1230 395ZM414 961H643.881L980 395L414 759.356V961Z" />
         </svg>
-      </div>
+      </button>
       <nav className="tb-menus">
         {menus.map((m, i) => (
           <div key={m.label} className="tb-menu">
@@ -295,6 +299,7 @@ export function TitleBar() {
       </div>
       )}
       {exporting ? <ExportDialog onClose={() => setExporting(false)} /> : null}
+      {about ? <AboutDialog onClose={() => setAbout(false)} /> : null}
       {canvasDialog ? <CanvasDialog mode={canvasDialog} onClose={() => setCanvasDialog(null)} /> : null}
     </header>
   )

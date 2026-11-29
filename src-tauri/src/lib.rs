@@ -51,6 +51,7 @@ pub fn run() {
             commands::text_write,
             commands::log_frontend,
             commands::reveal_path,
+            commands::open_url,
             commands::analysis_run,
             commands::analysis_cancel,
             commands::analysis_stream_begin,

@@ -80,6 +80,7 @@ export function createTauriPlatform(): Platform {
     },
 
     reveal: (path, folder) => invoke('reveal_path', { path, folder }),
+    openUrl: (url) => invoke('open_url', { url }),
 
     log(level, message) {
       void invoke('log_frontend', { level, message }).catch(() => undefined)

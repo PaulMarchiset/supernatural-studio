@@ -122,6 +122,8 @@ export interface Platform {
 
   /** Ouvre un fichier exporté (application par défaut) ou montre son dossier. */
   reveal(path: string, folder: boolean): Promise<void>
+  /** Ouvre une adresse https dans le navigateur par défaut. */
+  openUrl(url: string): Promise<void>
 
   /** Journal côté système (terminal de `tauri dev`), pour diagnostiquer le front. */
   log(level: 'info' | 'warn' | 'error', message: string): void

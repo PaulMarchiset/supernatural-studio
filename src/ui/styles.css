@@ -2208,3 +2208,77 @@ input.insp-name:focus {
   flex: 1;
   min-width: 0;
 }
+
+/* ---------- À propos ------------------------------------------------------- */
+
+.modal.about {
+  width: 560px;
+}
+.tb-brand:hover {
+  background: var(--fg);
+  color: var(--bg0);
+}
+.about-body {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+.about-logo {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg0);
+  color: var(--fg);
+}
+.about-logo svg {
+  width: 62%;
+  height: 62%;
+}
+.about-text {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 20px;
+  min-width: 0;
+}
+.about-text h3 {
+  text-transform: uppercase;
+  line-height: 0.95;
+}
+.about-version {
+  margin: 0 20px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg3);
+}
+/* Le créateur, en bas : toute la case est le lien vers le portfolio. */
+.about-author {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 20px;
+  text-align: left;
+}
+.about-author:hover {
+  background: var(--fg);
+  color: var(--bg0);
+}
+.about-by {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--fg3);
+}
+.about-name {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.about-link {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.about-author:hover .about-by {
+  color: var(--bg4);
+}

@@ -1,8 +1,9 @@
 // Télécharge ffmpeg / ffprobe et les range dans src-tauri/binaries/ sous le
 // nom attendu par Tauri (`bundle.externalBin`, cf. tauri.release.conf.json) :
 //   Windows : ffmpeg-x86_64-pc-windows-msvc.exe   (build « essentials » de gyan.dev)
-//   macOS   : ffmpeg-universal-apple-darwin       (arm64 + x86_64 réunis avec lipo,
-//                                                  builds de ffmpeg.martin-riedl.de)
+//   macOS   : ffmpeg-aarch64-apple-darwin, ffmpeg-x86_64-apple-darwin et
+//             ffmpeg-universal-apple-darwin (les deux réunis avec lipo),
+//             builds de ffmpeg.martin-riedl.de
 // Copie aussi la licence de ffmpeg (GPL) dans binaries/ffmpeg-LICENSE.txt.
 //
 //   npm run ffmpeg            (utilisé par .github/workflows/release.yml)
@@ -59,14 +60,22 @@ async function windows(work) {
 
 async function macos(work) {
   for (const tool of ['ffmpeg', 'ffprobe']) {
+    // Une build universelle compile chaque architecture à part : Tauri veut un
+    // binaire par cible (aarch64, x86_64), puis l'universel pour le paquet.
     const parts = []
-    for (const arch of ['arm64', 'amd64']) {
+    for (const [arch, triple] of [
+      ['arm64', 'aarch64-apple-darwin'],
+      ['amd64', 'x86_64-apple-darwin'],
+    ]) {
       const zip = join(work, `${tool}-${arch}.zip`)
       await download(MAC_ZIP(arch, tool), zip)
       const dir = join(work, `${tool}-${arch}`)
       unzip(zip, dir)
       const bin = find(dir, tool)
       if (!bin) throw new Error(`${tool} absent de l'archive ${arch}`)
+      const single = join(OUT, `${tool}-${triple}`)
+      copyFileSync(bin, single)
+      chmodSync(single, 0o755)
       parts.push(bin)
     }
     const out = join(OUT, `${tool}-universal-apple-darwin`)

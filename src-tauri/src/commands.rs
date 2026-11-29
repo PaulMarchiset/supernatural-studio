@@ -212,6 +212,29 @@ pub fn reveal_path(path: PathBuf, folder: bool) -> CmdResult<()> {
     spawned.map(|_| ()).map_err(|e| format!("ouverture impossible : {e}"))
 }
 
+/// Adresse web acceptée par `open_url` : https, sans espace ni guillemet.
+pub fn is_safe_url(url: &str) -> bool {
+    url.starts_with("https://") && url.len() < 2048 && !url.chars().any(|c| c.is_whitespace() || c == '"' || c.is_control())
+}
+
+/// Ouvre une adresse https dans le navigateur par défaut (À propos → portfolio).
+#[tauri::command]
+pub fn open_url(url: String) -> CmdResult<()> {
+    if !is_safe_url(&url) {
+        return Err(format!("adresse refusée : {url}"));
+    }
+    #[cfg(target_os = "windows")]
+    let spawned = {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer").raw_arg(format!("\"{url}\"")).spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let spawned = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let spawned = std::process::Command::new("xdg-open").arg(&url).spawn();
+    spawned.map(|_| ()).map_err(|e| format!("ouverture impossible : {e}"))
+}
+
 /// Recopie un message du front dans la sortie du processus (terminal de `tauri dev`).
 #[tauri::command]
 pub fn log_frontend(level: String, message: String) {
@@ -289,4 +312,18 @@ pub async fn analysis_stream_finish(app: AppHandle, job: u32) -> CmdResult<crate
 #[tauri::command]
 pub fn analysis_stream_cancel(app: AppHandle, job: u32) {
     app.state::<AppState>().analyses.stream_cancel(job);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_url;
+
+    #[test]
+    fn opens_only_plain_https_urls() {
+        assert!(is_safe_url("https://paulmarchiset.me"));
+        assert!(!is_safe_url("http://paulmarchiset.me"));
+        assert!(!is_safe_url("file:///C:/Windows"));
+        assert!(!is_safe_url("https://a.b\" & calc"));
+        assert!(!is_safe_url("https://a b"));
+    }
 }
