@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Supernatural Studio",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "center": true,
+        "theme": "Dark",
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "shadow": true,
+        "dragDropEnabled": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["pmx"],
+        "name": "Projet Supernatural Studio",
+        "description": "Projet Supernatural Studio",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/x-supernatural-studio-project"
+      },
+      {
+        "ext": ["jpg", "jpeg", "png", "tif", "tiff", "arw", "dng", "cr2", "cr3", "nef", "raf", "orf", "rw2"],
+        "name": "Image",
+        "description": "Image",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["mp4", "mov", "m4v", "mkv", "webm", "avi"],
+        "name": "Vidéo",
+        "description": "Vidéo",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}

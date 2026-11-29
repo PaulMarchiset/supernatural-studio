@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"],
+    "resources": {
+      "icons/pmx/icon.ico": "pmx.ico",
+      "binaries/ffmpeg-LICENSE.txt": "ffmpeg-LICENSE.txt"
+    }
+  }
+}

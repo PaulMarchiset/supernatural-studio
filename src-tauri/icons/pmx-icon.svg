@@ -1,0 +1,7 @@
+<!-- Icône des fichiers .pmx (projets) : la forme de l'app en blanc, sans fond.
+     Générée en icons/pmx/icon.ico avec : npx tauri icon src-tauri/icons/pmx-icon.svg -o <dossier temporaire> -->
+<svg width="1375" height="1375" viewBox="0 0 1375 1375" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g transform="translate(687.5 687.5) scale(0.92) translate(-687.5 -687.5)">
+<path d="M1230 395L730 1145H230V645L980 145L1230 395ZM414 961H643.881L980 395L414 759.356V961Z" fill="white"/>
+</g>
+</svg>

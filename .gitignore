@@ -1,0 +1,8 @@
+node_modules
+dist
+*.log
+src-tauri/target
+src-tauri/gen/schemas
+src-tauri/binaries/*
+!src-tauri/binaries/README.md
+.DS_Store

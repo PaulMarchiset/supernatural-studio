@@ -1,0 +1,76 @@
+# Publication : pousser un tag `v0.9.0` (même numéro que src-tauri/tauri.conf.json)
+# construit Windows (installateur NSIS) et macOS (universel Apple / Intel, .dmg),
+# avec ffmpeg embarqué, signe les fichiers de mise à jour et crée une release
+# GitHub en BROUILLON. La publier (bouton « Publish release ») la rend visible
+# par la vérification de mise à jour des apps installées (latest.json).
+#
+# Secrets du dépôt (Settings → Secrets and variables → Actions) :
+#   TAURI_SIGNING_PRIVATE_KEY           contenu de ~/.tauri/supernatural-studio.key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  vide (clé sans mot de passe) : créer le secret quand même
+#
+# Plus tard (signatures payantes) : certificat Windows / identité Apple + notarisation.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+          - platform: macos-latest
+            args: '--target universal-apple-darwin'
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: Vérifications (types, lint, tests)
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: ffmpeg embarqué
+        run: npm run ffmpeg
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Supernatural Studio ${{ github.ref_name }} (bêta)'
+          releaseBody: |
+            Bêta. Windows : lancer l'installateur .exe (« Informations complémentaires → Exécuter quand même » si Windows le bloque).
+            macOS : ouvrir le .dmg, glisser l'app dans Applications ; au premier lancement, Réglages système → Confidentialité et sécurité → « Ouvrir quand même ».
+          # Brouillon : rien n'est visible (ni proposé en mise à jour) avant publication.
+          releaseDraft: true
+          # Pas « prerelease » : /releases/latest (utilisé par la mise à jour) ignore les préversions.
+          prerelease: false
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
