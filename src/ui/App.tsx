@@ -4,7 +4,11 @@ import { isTextEntry } from './events'
 import { ToolDock } from './Chrome'
 import { ErrorBoundary } from './ErrorBoundary'
 import { Inspector } from './Inspector'
+import { AppDialog } from './AppDialog'
 import { LayerList } from './LayerList'
+import { MissingMediaDialog } from './MissingMediaDialog'
+import { NativeMenuGuard } from './NativeMenuGuard'
+import { RecoveryDialog } from './RecoveryDialog'
 import { ServicesContext, useServices, type Services, type WorkspaceApi } from './services'
 import { usePersistedNumber } from './persist'
 import { Splitter } from './Splitter'
@@ -57,7 +61,15 @@ const RIGHT = { initial: 320, min: 260, max: 520 }
 export function App({ workspace }: { workspace: WorkspaceApi }) {
   useSyncExternalStore(workspace.subscribe, workspace.version)
   const services = workspace.activeServices()
-  return <TabView key={workspace.activeId()} services={services} />
+  const recovery = workspace.recoveryItems()
+  const dialog = workspace.dialog()
+  return (
+    <>
+      <TabView key={workspace.activeId()} services={services} />
+      {recovery.length ? <RecoveryDialog workspace={workspace} items={recovery} /> : null}
+      {dialog ? <AppDialog key={dialog.id} request={dialog} onAnswer={workspace.answerDialog} /> : null}
+    </>
+  )
 }
 
 function TabView({ services }: { services: Services }) {
@@ -94,6 +106,8 @@ function TabView({ services }: { services: Services }) {
           <Timeline />
         </ErrorBoundary>
       </div>
+      <MissingMediaDialog />
+      <NativeMenuGuard />
     </ServicesContext.Provider>
   )
 }

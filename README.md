@@ -67,6 +67,71 @@ haut), **02 Réglages** à droite : les réglages du calque cliqué dans la pile
    dpi d'impression et profil ICC inscrits), MP4 H.264 (Instagram) ou
    ProRes 422 HQ (DaVinci), audio de la vidéo principale recopié.
 
+### Médias déplacés et paquets .pmp
+
+Le .pmx ne contient pas les médias, seulement leurs chemins (comme Premiere ou DaVinci). Il garde
+aussi leur chemin relatif au .pmx : à l'ouverture, un média introuvable est cherché là, puis par
+son nom dans le dossier du projet et ses sous-dossiers. Ceux qui manquent encore sont listés
+(fenêtre « Médias introuvables », loupe = chercher le fichier ; les autres du même dossier
+suivent). Fichier → Exporter le paquet (.pmp)… met le projet et tous ses médias dans un seul
+fichier (zip sans compression, chemins relatifs `media/…`) ; l'ouvrir le décompresse dans un
+dossier à côté. Les analyses vidéo (Suivi) ne sont pas dans le paquet : à relancer.
+
+### Son
+
+Le son de la vidéo principale et des pistes son ajoutées (Calque → Ajouter un son…, bouton ♪ de
+la timeline, ou glisser un fichier audio) : une piste par son sous la timeline, avec sa forme
+d'onde. Glisser un bloc le déplace, glisser un bord le coupe ; le panneau de droite règle volume
+(dB), fondus, muet, début, découpe et longueur. L'aperçu les joue (Web Audio, décodés une fois par
+ffmpeg), l'export les mixe (ffmpeg : volume, fondus, décalage, amix). Les pistes son suivent les
+médias dans les paquets .pmp et la recherche des fichiers déplacés.
+
+### Groupes isolés
+
+Un groupe est isolé par défaut (réglage « Isoler » du groupe) : son contenu est rendu sur fond
+transparent, ses effets ne touchent que lui, puis il est posé sur ce qui est en dessous (ex. un
+texte et ses effets dans un groupe). Non isolé (régions, anciens projets), ses effets voient tout
+ce qui est en dessous.
+
+### Texte et préréglages
+
+Effet Texte (catégorie Typographie) : texte multiligne, police installée (champ Police avec
+recherche, chaque nom dans sa police ; noms lus dans les fichiers de polices du système), graisse,
+italique, taille (% de la hauteur), couleur, position, rotation, alignement, interligne,
+espacement, ombre. Préréglages : bouton ☰ de l'en-tête d'un effet (enregistrer les réglages actuels
+sous un nom, appliquer, supprimer) ; ils apparaissent aussi dans « + » (recherche et sous chaque
+effet). Enregistrés dans les données de l'app (settings/presets.json).
+
+### Timeline
+
+Bord du haut des pistes dépliées (◆) : glisser pour changer leur hauteur. Glisser dans le vide des
+pistes : sélection au lasso (Maj : ajouter). Sans calque sélectionné : la barre de temps montre les
+images-clés de tous les calques, et ◆ déplie une piste par calque animé.
+
+### Caméra
+
+L'effet Caméra (catégorie Mouvement) déplace, agrandit et tourne tout ce qui est en dessous ;
+Position X / Y et Zoom s'animent (◆). Bords « Étirer » prolonge l'image par sa dernière rangée
+de pixels : posée au-dessus d'un Étirement, la caméra file dans les traînées au-delà du bord.
+
+### Fenêtres, clic droit, aide, journal
+
+Les questions (fermer sans enregistrer, quitter, ajouter un média…) s'affichent dans l'app, pas dans
+une boîte du système ; les fenêtres se ferment avec la croix en haut à droite (ou Échap). Le menu du
+clic droit du navigateur est désactivé ; les champs de texte ont le leur (couper, copier, coller).
+Aide → Raccourcis (F1) liste tous les raccourcis et gestes. Aide → Journal (bêta) montre le fichier
+journal (`supernatural-studio.log`, 2 Mo, un ancien gardé) à joindre en cas de souci : il contient des
+chemins de fichiers. En dev, tous les shaders d'effets sont compilés au lancement (au repos) : une
+erreur s'affiche en bas et dans le journal.
+
+### Fermeture et récupération
+
+Quitter (croix, Alt+F4, ⌘Q) avec des projets non enregistrés propose Enregistrer / Quitter sans
+enregistrer / Annuler. Toutes les 15 s, une copie de secours de chaque projet modifié est écrite
+dans le dossier de données de l'app (`recovery/`) ; elle disparaît à l'enregistrement, à la
+fermeture de l'onglet ou en quittant. Après un plantage ou une coupure, le lancement suivant
+propose de les récupérer (projets rouverts non enregistrés, rattachés à leur .pmx).
+
 ### Plusieurs médias (calques média)
 
 Chaque photo, RAW ou vidéo est un calque de la pile, avec position, échelle,
@@ -126,7 +191,7 @@ choisi là s'applique aux calques média). Les masques et points
 d'effets sont en coordonnées normalisées : après une conversion, ils se
 rapportent au canevas.
 
-Raccourcis : Ctrl+N nouveau projet, Ctrl+O ouvrir (média ou projet), Ctrl+Maj+M ajouter un média, V placer le média, F9 courbe Douce sur les images-clés sélectionnées (Maj / Ctrl + clic pour en sélectionner plusieurs), Ctrl+Maj+O ouvrir un projet, Ctrl+S
+Raccourcis : Ctrl+N nouveau projet, Ctrl+O ouvrir (média ou projet), Ctrl+Maj+M ajouter un média, V placer le média, F9 courbe Douce sur les images-clés sélectionnées (Maj / Ctrl + clic pour en sélectionner plusieurs), + / − zoom de la timeline autour de la tête de lecture (molette sur la barre de temps : zoom autour du pointeur, Maj + molette : défiler, double-clic sur le bandeau : toute la durée), Ctrl+Maj+O ouvrir un projet, Ctrl+S
 enregistrer, Ctrl+Z / Ctrl+Maj+Z annuler / rétablir, Espace lecture, ← / →
 trame par trame (Maj = 10), H main, molette = zoom, double-clic = ajuster,
 Ctrl+0 ajuster, Ctrl+1 100 %, clic molette ou Espace maintenu = déplacer.
@@ -141,14 +206,36 @@ l'export, par bandes.
 2. Pousser un tag du même numéro : `git tag v0.9.0` puis `git push origin v0.9.0`.
 3. GitHub Actions (`.github/workflows/release.yml`) construit Windows (.exe NSIS) et macOS
    (.dmg universel), ffmpeg embarqué, et crée une release **brouillon**.
-4. La publier : les apps installées la proposent au lancement (carré « ↓ version » dans la
-   barre de titre ; plugin updater, `latest.json` de la dernière release publiée).
+4. La publier **sans** cocher « Set as a pre-release » : `/releases/latest` ignore les
+   pré-versions, et c'est là que l'app cherche. Les apps installées la proposent au lancement
+   (carré « ↓ version » dans la barre de titre ; plugin updater, `latest.json`).
 
 Secrets du dépôt : `TAURI_SIGNING_PRIVATE_KEY` (contenu de `~/.tauri/supernatural-studio.key`,
 à ne jamais versionner ni perdre : sans elle, plus de mise à jour possible) et
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (vide). Pas encore de signature de code : Windows
 affiche « Windows a protégé votre ordinateur », macOS demande « Ouvrir quand même » dans
 Réglages système → Confidentialité et sécurité (l'app est signée ad hoc).
+
+Installer sur Mac : ouvrir le .dmg, glisser l'app dans Applications, puis lever la
+quarantaine une seule fois (équivaut à « Ouvrir quand même ») :
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Supernatural Studio.app"
+```
+
+Les mises à jour suivantes, téléchargées par l'app elle-même, ne sont pas mises en quarantaine.
+Construire depuis les sources sur le Mac (`npm ci`, `npm run ffmpeg`,
+`npm run tauri build -- --config src-tauri/tauri.release.conf.json`) marche aussi, mais
+demande Xcode CLT, Rust et Node, pour le même résultat.
+
+Métadonnées d'export : « Supernatural Studio <version> » (Software du PNG / TIFF, encoder de la
+vidéo) et « Made with Supernatural Studio » (Comment du PNG, comment de la vidéo). Le champ
+« Crédits » de la fenêtre Exporter (mémorisé) va dans Author / Artist et Copyright. « Sur l'image » l'incruste
+aussi en blanc discret en bas (à gauche, au centre ou à droite), sur l'image et sur chaque trame vidéo. L'éditeur et
+le copyright de l'exe / de l'app Mac sont au nom de Paul Marchiset.
+
+GPU : sous Windows, la WebView est lancée avec `--force_high_performance_gpu` (portables à deux
+GPU) ; le GPU réellement utilisé est écrit dans le journal (« GPU : … »).
 
 Ouvrir avec : double-clic sur un `.pmx` (icône propre), « Ouvrir avec » sur les images,
 RAW et vidéos (sans devenir l'app par défaut). Si l'app tourne déjà, le fichier s'ouvre

@@ -8,7 +8,7 @@ import frag from './texture.frag?raw'
 export default defineEffect({
   id: 'texture',
   name: 'Texture',
-  category: 'Texture',
+  category: 'Matière',
   description: 'Grain argentique et relief de toile ou de papier, éclairé en lumière rasante.',
   params: {
     grain: { type: 'number', label: 'Grain', group: 'Grain', default: 0.35, min: 0, max: 2, step: 0.01, animatable: true },

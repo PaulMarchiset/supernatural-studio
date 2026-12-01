@@ -3,8 +3,10 @@
 
 import { analysisInputKey, analysisSource, needsRenderedInput } from '../document/analysis'
 import { canvasLabel, presetById } from '../document/canvas'
-import { addMediaLayer, findMediaLayer, firstMedia, mainVideo, mediaLayers, replaceMedia, videoStart } from '../document/media'
+import { addMediaLayer, findMediaLayer, firstMedia, mediaLayers, replaceMedia } from '../document/media'
+import { packageLayout, relinkMedia, resolveMedia, siblingsIn, withRelativePaths } from '../document/relink'
 import { parseProject, serializeProject } from '../document/serialize'
+import { dirOf, fileNameOf } from '../lib/paths'
 import type { DocumentStore } from '../document/store'
 import type { SessionStore } from '../document/session'
 import { emptyProject, type MediaSource } from '../document/types'
@@ -12,8 +14,13 @@ import type { RendererApi } from '../engine/api'
 import type { AnalysisInfo } from '../effects/contract'
 import type { MediaManager } from '../media/manager'
 import { DEFAULT_DEVELOP, type Platform } from '../platform/types'
+import type { PixelFrame } from '../lib/frame'
+import { applyCreditMask, creditMask, type CreditMask } from './credit-overlay'
 import type { AppActions, ExportKind, ExportOptions, ExportProgress } from '../ui/services'
+import { addAudioClip, dbToGain, soundSources } from '../document/audio'
+import type { AudioPlayer } from '../media/audio'
 
+export const AUDIO_FILTERS = [{ name: 'Sons', extensions: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'aif', 'aiff'] }]
 export const MEDIA_FILTERS = [
   {
     name: 'Images, RAW et vidéos',
@@ -23,7 +30,8 @@ export const MEDIA_FILTERS = [
 ]
 // Projets : extension .pmx (contenu JSON). Les anciens .cfx.json restent lisibles.
 const PROJECT_SAVE_FILTERS = [{ name: 'Projet Supernatural Studio', extensions: ['pmx'] }]
-export const PROJECT_OPEN_FILTERS = [{ name: 'Projet Supernatural Studio', extensions: ['pmx', 'pm', 'json'] }]
+const PACKAGE_FILTERS = [{ name: 'Paquet Supernatural Studio', extensions: ['pmp'] }]
+export const PROJECT_OPEN_FILTERS = [{ name: 'Projet Supernatural Studio', extensions: ['pmx', 'pmp', 'pm', 'json'] }]
 /** Ouvrir : médias et projets dans la même fenêtre de choix. */
 export const OPEN_FILTERS = [
   { name: 'Médias et projets', extensions: [...MEDIA_FILTERS[0].extensions, ...PROJECT_OPEN_FILTERS[0].extensions] },
@@ -43,8 +51,9 @@ export function createActions(deps: {
   session: SessionStore
   media: MediaManager
   renderer: RendererApi
+  audio: AudioPlayer
 }): AppActions {
-  const { platform, store, session, media, renderer } = deps
+  const { platform, store, session, media, renderer, audio } = deps
   let projectPath: string | null = null
 
   const fail = (what: string, e: unknown) => {
@@ -94,6 +103,27 @@ export function createActions(deps: {
   }
 
   /** « Ajouter un média » : nouveau calque média au-dessus du calque actif, sélectionné. */
+  async function addAudio(path?: string) {
+    try {
+      const p = path ?? (await platform.pickOpenFile({ title: 'Ajouter un son', filters: AUDIO_FILTERS }))
+      if (!p) return
+      session.setStatus('Lecture du son…', 'busy')
+      const d = await audio.load(p)
+      if (d.duration <= 0) throw new Error('aucun son dans ce fichier')
+      const at = Math.min(session.get().time, Math.max(0, store.get().timeline.duration - 0.1))
+      let id = ''
+      store.apply('Ajouter un son', (proj) => {
+        const r = addAudioClip(proj, p, d.duration, at)
+        id = r.id
+        return r.project
+      })
+      session.update({ selectedSound: id, activeLayerId: null })
+      session.setStatus(`Son ajouté : ${fileNameOf(p)}`)
+    } catch (e) {
+      fail('Son impossible à ajouter', e)
+    }
+  }
+
   async function addMedia(path?: string) {
     try {
       const source = await pickMedia(path, 'Ajouter une image, un RAW ou une vidéo')
@@ -125,6 +155,8 @@ export function createActions(deps: {
       const source = await pickMedia(path, 'Remplacer le média')
       if (!source) return
       store.apply('Remplacer le média', (proj) => replaceMedia(proj, target.id, source))
+      // Un média introuvable remplacé à la main n'est plus introuvable.
+      session.update({ missingMedia: session.get().missingMedia.filter((m) => m.layerId !== target.id) })
       session.update({ activeLayerId: target.id })
     } catch (e) {
       fail('Remplacement impossible', e)
@@ -135,11 +167,21 @@ export function createActions(deps: {
     try {
       const p = path ?? (await platform.pickOpenFile({ title: 'Ouvrir un projet', filters: PROJECT_OPEN_FILTERS }))
       if (!p) return
-      const project = parseProject(await platform.readText(p))
-      store.replace(project)
-      projectPath = p
-      session.update({ activeLayerId: null, time: 0, playing: false })
-      session.setStatus(`Projet ouvert : ${p}`)
+      let pmx = p
+      // Paquet .pmp : décompressé dans un dossier à côté, puis son projet est ouvert.
+      if (/\.pmp$/i.test(p)) {
+        session.setStatus('Ouverture du paquet…', 'busy')
+        pmx = await platform.packages.open(p)
+      }
+      // Médias déplacés : chemin relatif au projet, puis même nom dans son dossier.
+      const r = await resolveMedia(parseProject(await platform.readText(pmx)), pmx, platform.files)
+      store.replace(r.project)
+      if (r.relinked) store.markUnsaved()
+      projectPath = pmx
+      session.update({ activeLayerId: null, time: 0, playing: false, missingMedia: r.missing, missingHidden: false })
+      if (r.missing.length) session.setStatus(`${r.missing.length} média${r.missing.length > 1 ? 's' : ''} introuvable${r.missing.length > 1 ? 's' : ''}`, 'error')
+      else if (r.relinked) session.setStatus('Projet ouvert · médias déplacés retrouvés : pensez à enregistrer')
+      else session.setStatus(`Projet ouvert : ${pmx}`)
     } catch (e) {
       fail('Projet illisible', e)
     }
@@ -154,12 +196,62 @@ export function createActions(deps: {
         p = await platform.pickSaveFile({ title: 'Enregistrer le projet', defaultPath: def, filters: PROJECT_SAVE_FILTERS })
       }
       if (!p) return
-      await platform.writeText(p, serializeProject(store.get()))
+      // Chemins relatifs au .pmx en plus : retrouver les médias si le dossier est déplacé.
+      await platform.writeText(p, serializeProject(withRelativePaths(store.get(), p)))
       projectPath = p
       store.markSaved()
       session.setStatus(`Projet enregistré : ${p}`)
     } catch (e) {
       fail('Enregistrement impossible', e)
+    }
+  }
+
+  async function exportPackage() {
+    try {
+      const p = store.get()
+      const layers = mediaLayers(p)
+      const ok = await platform.files.exist(layers.map((l) => l.media.path))
+      const lost = layers.filter((_, i) => !ok[i])
+      if (lost.length) throw new Error(`médias introuvables : ${lost.map((l) => fileNameOf(l.media.path)).join(', ')}`)
+      const base = projectPath ? baseName(projectPath) : p.name
+      const near = projectPath ?? firstMedia(p)?.media.path
+      const dest = await platform.pickSaveFile({
+        title: 'Exporter le paquet',
+        defaultPath: near ? besides(near, `${base}.pmp`) : `${base}.pmp`,
+        filters: PACKAGE_FILTERS,
+      })
+      if (!dest) return
+      const { project, files } = packageLayout(p)
+      session.setStatus(`Paquet : ${files.length} média${files.length > 1 ? 's' : ''}…`, 'busy')
+      await platform.packages.write(dest, serializeProject(project), files)
+      session.setStatus(`Paquet créé : ${dest}`)
+    } catch (e) {
+      fail('Paquet impossible', e)
+    }
+  }
+
+  async function relinkMissing(layerId: string) {
+    const missing = session.get().missingMedia
+    const m = missing.find((x) => x.layerId === layerId)
+    if (!m) return
+    try {
+      const dot = m.name.lastIndexOf('.')
+      const ext = dot > 0 ? m.name.slice(dot + 1) : ''
+      const path = await platform.pickOpenFile({
+        title: `Retrouver « ${m.name} »`,
+        filters: [...(ext ? [{ name: m.name, extensions: [ext] }] : []), { name: 'Tous les fichiers', extensions: ['*'] }],
+      })
+      if (!path) return
+      // Ceux du même dossier suivent (comme Premiere).
+      const rest = missing.filter((x) => x.layerId !== layerId)
+      const others = await siblingsIn(dirOf(path), rest, platform.files)
+      store.apply('Relier les médias', (p) => others.reduce((q, o) => relinkMedia(q, o.layerId, o.path), relinkMedia(p, layerId, path)))
+      const done = new Set([layerId, ...others.map((o) => o.layerId)])
+      const left = missing.filter((x) => !done.has(x.layerId))
+      session.update({ missingMedia: left })
+      session.setStatus(left.length ? `${done.size} relié${done.size > 1 ? 's' : ''}, ${left.length} introuvable${left.length > 1 ? 's' : ''}` : 'Médias reliés : pensez à enregistrer')
+    } catch (e) {
+      fail('Relier impossible', e)
     }
   }
 
@@ -174,14 +266,19 @@ export function createActions(deps: {
     if (!src) throw new Error('Aucun média à exporter.')
     const still = kind === 'png' || kind === 'tiff'
     const ext = kind === 'png' ? 'png' : kind === 'tiff' ? 'tif' : kind === 'h264' ? 'mp4' : 'mov'
-    // Son : celui de la vidéo principale (la première de la pile), depuis son début.
-    const main = mainVideo(project)
     const path = await platform.pickSaveFile({
       title: 'Exporter',
       defaultPath: besides(src.path, `${baseName(src.path)}_fx.${ext}`),
       filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
     })
     if (!path) return null
+    // Crédits incrustés : masque du texte calculé à la première trame (taille connue).
+    let mask: CreditMask | null | undefined
+    const sign = (pixels: PixelFrame) => {
+      if (!options.burn || !options.credit) return
+      if (mask === undefined) mask = creditMask(options.credit, pixels.width, pixels.height, options.burn, options.burnFont)
+      if (mask) applyCreditMask(pixels, mask)
+    }
     const wasPlaying = session.get().playing
     if (wasPlaying) session.update({ playing: false })
 
@@ -196,8 +293,9 @@ export function createActions(deps: {
         onProgress({ done: 1, total: 3, message: 'Rendu…' })
         const float = kind === 'tiff' && options.depth === 32
         const pixels = await renderer.renderFrame({ time, frames, encoding: float ? 'f32' : 'u16' })
+        sign(pixels)
         onProgress({ done: 2, total: 3, message: 'Écriture…' })
-        await platform.exportImage(path, kind, pixels, { dpi: options.dpi })
+        await platform.exportImage(path, kind, pixels, { dpi: options.dpi, credit: options.credit })
         onProgress({ done: 3, total: 3, message: 'Terminé' })
       } finally {
         await reader.close()
@@ -219,6 +317,7 @@ export function createActions(deps: {
         const frames = await reader.next()
         if (!frames) break
         const pixels = await renderer.renderFrame({ time: i / fps, frames, encoding: kind === 'h264' ? 'u8' : 'u16' })
+        sign(pixels)
         if (encoder === null) {
           encoder = await platform.videoExport.begin({
             path,
@@ -226,7 +325,16 @@ export function createActions(deps: {
             height: pixels.height,
             fps,
             codec: kind,
-            audio: main?.media.info.hasAudio ? { path: main.media.path, start: videoStart(main), duration } : null,
+            credit: options.credit ?? null,
+            sounds: soundSources(project).map((s) => ({
+              path: s.path,
+              offset: s.offset,
+              at: s.at,
+              length: s.length,
+              gain: dbToGain(s.settings.volume),
+              fadeIn: s.settings.fadeIn,
+              fadeOut: s.settings.fadeOut,
+            })),
           })
         }
         await platform.videoExport.frame(encoder, pixels)
@@ -328,6 +436,20 @@ export function createActions(deps: {
     placeMedia: () => openMedia(),
     openProject,
     saveProject,
+    exportPackage,
+    addAudio,
+    soundPeaks: (path) => audio.load(path).then((d) => ({ peaks: d.peaks, duration: d.duration })),
+    relinkMissing,
+    dismissMissing: () => session.update({ missingHidden: true }),
+    showMissing: () => session.update({ missingHidden: false }),
+    projectPath: () => projectPath,
+    restoreProject(contents, path) {
+      store.replace(parseProject(contents))
+      store.markUnsaved()
+      projectPath = path
+      session.update({ activeLayerId: null, time: 0, playing: false })
+      session.setStatus('Projet récupéré : pensez à l’enregistrer')
+    },
     exportMedia,
   }
 }

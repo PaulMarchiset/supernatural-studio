@@ -167,7 +167,7 @@ export class Engine {
   private sweepSlots(project: Project) {
     const live = new Set(mediaLayers(project).map((l) => l.id))
     for (const [name, sl] of this.slots) {
-      if (name === 'bg' || live.has(name.slice(0, name.lastIndexOf(':')))) continue
+      if (name === 'bg' || name === 'clear' || live.has(name.slice(0, name.lastIndexOf(':')))) continue
       this.g.deleteTarget(sl.target)
       this.slots.delete(name)
     }
@@ -176,6 +176,11 @@ export class Engine {
   private uploadMedia(layerId: string, src: SourceFrame): Target {
     const f = src.frame
     return this.slot(`${layerId}:up`, f.width, f.height, src.key, (t) => uploadFrameToTarget(this.g, f, t, this.copy))
+  }
+
+  /** Cible transparente (point de départ d'un groupe isolé), persistante. */
+  private transparent(ctx: Pick<Ctx, 'width' | 'height'>): Target {
+    return this.slot('clear', ctx.width, ctx.height, 'clear', (t) => this.g.draw(this.g.program(SOLID_FRAG), t, { u_color: [0, 0, 0, 0] }, {}))
   }
 
   private background(ctx: Pick<Ctx, 'width' | 'height' | 'bgColor'>): Target {
@@ -315,7 +320,9 @@ export class Engine {
           }
           top = placed.target
         } else if (layer.kind === 'group') {
-          const r = this.renderList(layer.children, current, sig, ctx)
+          // Isolé : le contenu part d'une image transparente, ses effets ne voient que lui.
+          const start = layer.isolate ? this.transparent(ctx) : current
+          const r = this.renderList(layer.children, start, layer.isolate ? `iso:${current.width}x${current.height}` : sig, ctx)
           if (r.stopped) {
             // Calque visé dans ce groupe : son entrée est le rendu interne du groupe.
             if (current !== input && current !== r.target) this.pool.release(current)
@@ -466,6 +473,7 @@ export class Engine {
       time: ctx.opts.time,
       frame: ctx.frame,
       fps: ctx.opts.project.timeline.fps,
+      duration: ctx.opts.project.timeline.duration,
       exporting: ctx.opts.exporting,
       layerId,
     }

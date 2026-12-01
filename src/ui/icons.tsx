@@ -21,6 +21,14 @@ const ICONS: Record<string, Shape[]> = {
   // Ajuster à la fenêtre : quatre coins.
   fit: [{ d: 'M3 8 V3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16' }],
   folder: [{ d: 'M3 5 H10 L12 8 H21 V19 H3 Z' }],
+  // Alerte : losange plein-cadre, point d'exclamation.
+  alert: [{ d: 'M12 2 L22 12 L12 22 L2 12 Z' }, { d: 'M12 7 V13 M12 16 V17' }],
+  // Préréglage : trois curseurs réglés.
+  preset: [{ d: 'M4 6 H20 M4 12 H20 M4 18 H20' }, { d: 'M8 4 V8 M15 10 V14 M10 16 V20' }],
+  // Son : croche carrée.
+  music: [{ d: 'M9 18 V5 L20 3 V16' }, { d: 'M5 15 H9 V19 H5 Z M16 13 H20 V17 H16 Z' }],
+  // Rechercher : loupe carrée.
+  search: [{ d: 'M4 4 H15 V15 H4 Z' }, { d: 'M15 15 L21 21' }],
   // Main / déplacement : quatre flèches.
   hand: [{ d: 'M12 3 V21 M3 12 H21' }, { d: 'M9 6 L12 3 L15 6 M9 18 L12 21 L15 18 M6 9 L3 12 L6 15 M18 9 L21 12 L18 15' }],
   image: [{ d: 'M3 4 H21 V20 H3 Z' }, { d: 'M3 17 L9 11 L13 15 L16 12 L21 17' }, { d: 'M15 7 H17 V9 H15 Z' }],

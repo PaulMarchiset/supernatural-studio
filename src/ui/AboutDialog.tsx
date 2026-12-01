@@ -2,6 +2,7 @@
 // vers son portfolio (ouvert dans le navigateur par défaut).
 
 import { useServices } from './services'
+import { ModalClose } from './ModalClose'
 
 const PORTFOLIO = 'https://paulmarchiset.me'
 
@@ -13,6 +14,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal about" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <ModalClose onClose={onClose} />
         <div className="about-body">
           <div className="about-logo" aria-hidden>
             <svg viewBox="0 0 1375 1375">
@@ -28,11 +30,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               <span className="about-link">paulmarchiset.me ↗</span>
             </button>
           </div>
-        </div>
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus>
-            Fermer
-          </button>
         </div>
       </div>
     </div>

@@ -6,7 +6,7 @@ import { colorUniforms, hueDelta, RANGES, rangeSpans, rangeWeights } from './col
 import frag from './color.frag?raw'
 import effect from './index'
 
-const ctx = { width: 100, height: 100, inputWidth: 100, inputHeight: 100, imageWidth: 100, imageHeight: 100, pxScale: 1, time: 0, frame: 0, fps: 30, iteration: 0, exporting: false } as PassContext
+const ctx = { width: 100, height: 100, inputWidth: 100, inputHeight: 100, imageWidth: 100, imageHeight: 100, pxScale: 1, time: 0, frame: 0, fps: 30, duration: 5, iteration: 0, exporting: false } as PassContext
 const defaults = () => Object.fromEntries(Object.entries(effect.params).map(([k, s]) => [k, structuredClone(s.default)]))
 
 describe('Couleur : gammes de teintes', () => {

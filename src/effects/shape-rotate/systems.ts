@@ -56,10 +56,106 @@ export function systemUniforms(p: ResolvedParams, index: number): SystemUniforms
 }
 
 /**
- * Vitesse (°/s) de l'anneau k (0 = centre) parmi `rings`, miroir du GLSL
- * pour les mouvements déterministes : alterné (±) et dégradé (le bord le plus rapide).
+ * Facteur de vitesse de l'anneau k (0 = centre) parmi `rings`, miroir de
+ * ringFactor dans le GLSL : la vitesse (°/s) ou les tours (boucle) × ce facteur.
+ * - alterné : ±1 ; dégradé : (k + 1) / N, le bord le plus rapide ;
+ * - aléatoire : signe et part tirés par anneau (`h0`, `h1` ∈ [0, 1)), entre
+ *   1 − écart et 1 ;
+ * - courbe : y de la courbe (0..1) à la place de l'anneau, ramené à -1..1.
  */
+export function ringFactor(
+  mode: 'aleatoire' | 'alterne' | 'degrade' | 'courbe',
+  k: number,
+  rings: number,
+  opts: { h0?: number; h1?: number; ecart?: number; curve?: (x: number) => number } = {},
+): number {
+  if (mode === 'alterne') return k % 2 === 0 ? 1 : -1
+  if (mode === 'degrade') return (k + 1) / rings
+  if (mode === 'courbe') {
+    const x = rings > 1 ? k / (rings - 1) : 0
+    return 2 * Math.min(1, Math.max(0, opts.curve?.(x) ?? 1)) - 1
+  }
+  const e = Math.min(1, Math.max(0, (opts.ecart ?? 70) / 100))
+  return ((opts.h0 ?? 0.5) < 0.5 ? -1 : 1) * (1 - e + e * (opts.h1 ?? 1))
+}
+
+/** Vitesse (°/s) de l'anneau k pour les mouvements alterné et dégradé. */
 export function ringSpeed(mode: 'alterne' | 'degrade', k: number, rings: number, vitesse: number): number {
-  if (mode === 'alterne') return k % 2 === 0 ? vitesse : -vitesse
-  return (vitesse * (k + 1)) / rings
+  return vitesse * ringFactor(mode, k, rings)
+}
+
+// ---------- Mouvement des anneaux (miroir de ringAngle dans le GLSL) ---------
+
+export type Depart = 'ensemble' | 'centre' | 'bord' | 'hasard'
+
+/** Longueur de la boucle (s) : « Durée de boucle », sinon celle du projet ; 0 sans boucle. */
+export function loopLength(p: ResolvedParams, duration: number): number {
+  if (!p.boucle) return 0
+  const own = Number(p.dureeBoucle) || 0
+  const L = own > 0 ? own : duration
+  return Number.isFinite(L) && L > 0 ? L : 0
+}
+
+/**
+ * Délai effectif entre deux anneaux : en boucle, tous les départs tiennent
+ * dans les trois quarts de la boucle (le dernier anneau a le temps de tourner).
+ */
+export function effectiveDelay(delay: number, rings: number, loop: number): number {
+  const d = Math.max(0, delay)
+  if (loop <= 0 || rings <= 1) return d
+  return Math.min(d, (0.75 * loop) / (rings - 1))
+}
+
+/** Instant de départ (s) de l'anneau k ; `rand` ∈ [0, 1) est son tirage (mode hasard). */
+export function ringStart(depart: Depart, k: number, rings: number, delay: number, rand: number): number {
+  if (depart === 'centre') return k * delay
+  if (depart === 'bord') return (rings - 1 - k) * delay
+  if (depart === 'hasard') return rand * (rings - 1) * delay
+  return 0
+}
+
+/** Tours entiers de l'anneau sur la boucle (« Tours » × son facteur) : au moins un s'il tourne. */
+export function loopTurns(tours: number, factor: number): number {
+  const want = tours * factor
+  const n = Math.floor(want + 0.5)
+  return n === 0 && want !== 0 ? Math.sign(want) : n
+}
+
+/** Fenêtre (s) où chaque anneau fait ses tours en boucle échelonnée. */
+export function loopWindow(loop: number, rings: number, delay: number): number {
+  return loop - Math.max(0, rings - 1) * delay
+}
+
+/** Adoucissement des départs / arrêts en boucle échelonnée. */
+export function ease(x: number): number {
+  const t = Math.min(1, Math.max(0, x))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * Rotation (°) ajoutée au déphasage de l'anneau au temps t. `rate` : vitesse
+ * (°/s) sans boucle, nombre entier de tours (loopTurns) en boucle.
+ * - Sans boucle : vitesse × temps depuis son départ (immobile avant).
+ * - En boucle : tours entiers sur la boucle ; échelonné, chaque anneau fait
+ *   ses tours dans une fenêtre qui commence à son départ et finit avant la
+ *   fin de la boucle, puis attend : la fin retombe sur le début.
+ */
+export function ringTurn(rate: number, t: number, start: number, loop: number, staggered: boolean, window: number): number {
+  if (loop <= 0) return rate * (staggered ? Math.max(0, t - start) : t)
+  const turns = rate
+  const phase = ((t % loop) + loop) % loop
+  if (!staggered) return (360 * turns * phase) / loop
+  return 360 * turns * ease((phase - start) / Math.max(window, 1e-6))
+}
+
+/**
+ * Décentrage : centre (px depuis le centre du système) du contour j (1..N,
+ * N = bord extérieur). Nul au bord, maximal vers le centre ; deux contours
+ * voisins s'écartent de amount × R / N, moins que la largeur d'un anneau
+ * (R / N) tant que amount < 1 : les anneaux restent emboîtés.
+ */
+export function boundaryOffset(j: number, rings: number, radius: number, amount: number, angleDeg: number): Vec2 {
+  const a = (angleDeg * Math.PI) / 180
+  const m = amount * radius * (1 - j / rings)
+  return [m * Math.cos(a), m * Math.sin(a)]
 }

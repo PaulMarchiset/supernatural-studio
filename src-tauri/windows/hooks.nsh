@@ -3,12 +3,14 @@
 ; - Images et vidéos : Supernatural Studio apparaît dans « Ouvrir avec » (clic
 ;   droit), SANS devenir l'application par défaut : on ajoute seulement une
 ;   entrée OpenWithProgids pour chaque extension.
-; - .pmx : l'association (ouvrir au double-clic) est faite par Tauri
-;   (bundle.fileAssociations, ProgID « SupernaturalStudio.Project ») ; on lui
-;   donne ici sa propre icône (pmx.ico, installée par bundle.resources).
+; - .pmx et .pmp : l'association (ouvrir au double-clic) est faite par Tauri
+;   (bundle.fileAssociations, ProgID « SupernaturalStudio.Project » et
+;   « SupernaturalStudio.Package ») ; on leur donne ici l'icône des projets
+;   (pmx.ico, installée par bundle.resources).
 
 !define CFX_MEDIA_PROGID "SupernaturalStudio.Media"
 !define CFX_PROJECT_PROGID "SupernaturalStudio.Project"
+!define CFX_PACKAGE_PROGID "SupernaturalStudio.Package"
 
 !macro CFX_OPENWITH EXT
   WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "${CFX_MEDIA_PROGID}" ""
@@ -50,6 +52,7 @@
   !insertmacro CFX_ALL_EXTS CFX_OPENWITH
   ; Icône des projets .pmx.
   WriteRegStr SHCTX "Software\Classes\${CFX_PROJECT_PROGID}\DefaultIcon" "" "$INSTDIR\pmx.ico"
+  WriteRegStr SHCTX "Software\Classes\${CFX_PACKAGE_PROGID}\DefaultIcon" "" "$INSTDIR\pmx.ico"
   ; Prévenir l'Explorateur (icônes et menu « Ouvrir avec » à jour sans redémarrer).
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
@@ -58,5 +61,6 @@
   !insertmacro CFX_ALL_EXTS CFX_OPENWITH_REMOVE
   DeleteRegKey SHCTX "Software\Classes\${CFX_MEDIA_PROGID}"
   DeleteRegKey SHCTX "Software\Classes\${CFX_PROJECT_PROGID}\DefaultIcon"
+  DeleteRegKey SHCTX "Software\Classes\${CFX_PACKAGE_PROGID}\DefaultIcon"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

@@ -6,4 +6,5 @@ pub mod ffmpeg;
 pub mod frame;
 pub mod icc;
 pub mod metadata;
+pub mod sound;
 pub mod video;

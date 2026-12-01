@@ -1,7 +1,9 @@
 [package]
 name = "creative-fx"
-version = "0.9.1"
+version = "0.9.2"
 description = "Supernatural Studio — outil d'effets créatifs (images, RAW, vidéo)"
+authors = ["Paul Marchiset"]
+homepage = "https://paulmarchiset.me"
 edition = "2021"
 rust-version = "1.89"
 
@@ -27,6 +29,8 @@ rayon = "1"
 kamadak-exif = "0.6"
 png = "0.18"
 tiff = "0.11"
+# Paquets .pmp (sans compression : déjà présent via le plugin de mise à jour).
+zip = { version = "9", default-features = false }
 
 # Le dématriçage RAW est très lent en debug : on optimise les dépendances
 # même en `tauri dev`, le code de l'app reste rapide à recompiler.

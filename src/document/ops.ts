@@ -98,6 +98,7 @@ export function createGroupLayer(name = 'Groupe'): GroupLayer {
     maskInvert: false,
     children: [],
     collapsed: false,
+    isolate: true,
   }
 }
 
@@ -167,6 +168,11 @@ export function groupLayer(p: Project, id: string): { project: Project; groupId:
   const group = { ...createGroupLayer(), children: [layer] }
   const project = editSiblings(p, loc.parent?.id ?? null, (list) => list.map((l) => (l.id === id ? group : l)))
   return { project, groupId: group.id }
+}
+
+/** Groupe isolé (ses effets ne touchent que son contenu) ou non. */
+export function setGroupIsolate(p: Project, id: string, isolate: boolean): Project {
+  return updateLayer(p, id, (l) => (l.kind === 'group' ? { ...l, isolate } : l))
 }
 
 export function setLayerProps(
@@ -255,6 +261,7 @@ export function createRegion(p: Project, activeId: string | null): { project: Pr
     feather: 0,
     shapes: [{ type: 'rect', x: 0.25, y: 0.25, w: 0.5, h: 0.5 }],
   }
-  const group: GroupLayer = { ...createGroupLayer('Région'), maskId: mask.id }
+  // Région : ses effets s'appliquent à ce qui est en dessous, dans la zone (pas isolée).
+  const group: GroupLayer = { ...createGroupLayer('Région'), maskId: mask.id, isolate: false }
   return { project: addLayerNear(upsertMask(p, mask), group, activeId), groupId: group.id }
 }

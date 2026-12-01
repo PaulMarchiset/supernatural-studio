@@ -8,7 +8,7 @@ import { isAnimated, keyframeAt, removeKeyframe, setKeyframe, valueAt } from '..
 import { createFade, resolveFade, setFade } from '../document/fade'
 import { mediaKindLabel } from '../document/media'
 import type { NumberParam } from '../document/params'
-import { removeMask, setBlend, setLayerProps, setOpacity, setOpacitySlot, setParam, setParamSlot, upsertMask } from '../document/ops'
+import { removeMask, setBlend, setGroupIsolate, setLayerProps, setOpacity, setOpacitySlot, setParam, setParamSlot, upsertMask } from '../document/ops'
 import { BLEND_LABELS, BLEND_MODES, type BlendMode, type Layer, type LayerFade, type Mask } from '../document/types'
 import { uid } from '../lib/util'
 import { AnalysisSection } from './AnalysisSection'
@@ -17,6 +17,7 @@ import { Icon } from './icons'
 import { Dropdown } from './params/Dropdown'
 import { Choice, Row, Scrub, Toggle } from './params/fields'
 import { KeyframeButton, ParamPanel, Section } from './params/ParamPanel'
+import { PresetButton } from './PresetMenu'
 import { MediaInfoList, MediaSections } from './SourcePanel'
 import { useFrameTime, useProject, useRendererTick, useServices } from './services'
 
@@ -220,6 +221,8 @@ export function LayerProperties({ layer }: { layer: Layer }) {
             <button className="icon-btn tiny" title={`Remplacer le média\n${layer.media.path}`} onClick={() => void actions.replaceMedia(layer.id)}>
               <Icon name="swap" size={14} />
             </button>
+          ) : layer.kind === 'effect' && def ? (
+            <PresetButton layer={layer} />
           ) : null
         }
       />
@@ -238,6 +241,18 @@ export function LayerProperties({ layer }: { layer: Layer }) {
       ) : null}
 
       {layer.kind === 'media' ? <MediaSections layer={layer} /> : null}
+
+      {layer.kind === 'group' && !layer.maskId ? (
+        <Section title="Groupe">
+          <Row label="Isoler">
+            <Toggle
+              value={layer.isolate === true}
+              onChange={(v) => store.apply(v ? 'Isoler le groupe' : 'Ne plus isoler le groupe', (p) => setGroupIsolate(p, layer.id, v))}
+            />
+          </Row>
+          <p className="group-hint">{layer.isolate ? 'Les effets du groupe ne touchent que son contenu.' : 'Les effets du groupe touchent aussi ce qui est en dessous.'}</p>
+        </Section>
+      ) : null}
 
       {layer.kind === 'effect' && def?.analysis ? (
         <AnalysisSection layerId={layer.id} analysis={def.analysis} value={valueAt(layer.params[def.analysis.param], time)} />

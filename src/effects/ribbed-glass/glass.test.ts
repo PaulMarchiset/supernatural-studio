@@ -202,7 +202,7 @@ describe('verre cannelé : définition', () => {
     expect(def.category).toBe('Déformation')
     expect(def.passes).toHaveLength(2)
     const blur = def.passes[0]
-    const ctx = { width: 400, height: 200, inputWidth: 400, inputHeight: 200, imageWidth: 400, imageHeight: 200, pxScale: 1, time: 0, frame: 0, fps: 30, iteration: 0, exporting: false }
+    const ctx = { width: 400, height: 200, inputWidth: 400, inputHeight: 200, imageWidth: 400, imageHeight: 200, pxScale: 1, time: 0, frame: 0, fps: 30, duration: 5, iteration: 0, exporting: false }
     const p = Object.fromEntries(Object.entries(def.params).map(([k, s]) => [k, s.default]))
     expect(blur.enabled?.(p, ctx)).toBe(false)
     expect(blur.enabled?.({ ...p, blur: 10 }, ctx)).toBe(true)

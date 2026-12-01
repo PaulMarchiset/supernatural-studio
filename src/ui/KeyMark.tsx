@@ -10,6 +10,7 @@
 import { useState } from 'react'
 
 import { moveKeys, removeLayerKeyframes, sameKey, toggleKey, type KeyRef } from '../document/keyframes'
+import { frameWindow } from '../lib/timeview'
 import type { Ease } from '../document/types'
 import { ContextMenu } from './ContextMenu'
 import { CurveEditor } from './CurveEditor'
@@ -35,6 +36,12 @@ export function KeyMark({
   const { duration, fps } = useProject((p) => p.timeline)
   const self: KeyRef = { t, ids }
   const selection = useSession((s) => (s.keySelection?.layerId === layerId ? s.keySelection.keys : null))
+  // Fenêtre visible de la timeline (zoom) : position du losange.
+  const timeView = useSession((s) => s.timeView)
+  const [f0, f1] = frameWindow(timeView, duration, fps)
+  const t0 = f0 / fps
+  const span = (f1 - f0) / fps
+  const pos = (t - t0) / span
   const selected = !!selection?.some((k) => sameKey(k, self))
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [curve, setCurve] = useState<{ x: number; y: number; keys: KeyRef[] } | null>(null)
@@ -65,7 +72,7 @@ export function KeyMark({
         moved = true
         store.begin(keys.length > 1 ? 'Déplacer les images-clés' : "Déplacer l'image-clé")
       }
-      const raw = ((ev.clientX - x0) / Math.max(1, track.width)) * duration
+      const raw = ((ev.clientX - x0) / Math.max(1, track.width)) * span
       const want = Math.round((t + raw) * fps) / fps - t
       if (Math.abs(want - shift) < 1e-6) return
       // Toujours depuis l'état de départ : traverser une autre image-clé ne l'écrase pas.
@@ -91,12 +98,17 @@ export function KeyMark({
   }
 
   const openCurve = (x: number, y: number) => setCurve({ x, y, keys: targets() })
+  // Hors de la fenêtre zoomée : pas de losange (le menu ou la courbe ouverts restent).
+  const hidden = pos < -1e-6 || pos > 1 + 1e-6
 
   return (
     <>
-      <button
+      {hidden ? null : <button
         className={`key${shape}${active ? ' on' : ''}${selected ? ' sel' : ''}`}
-        style={{ left: `${(t / Math.max(duration, 1e-6)) * 100}%` }}
+        style={{ left: `${Math.min(1, Math.max(0, pos)) * 100}%` }}
+        data-layer={layerId}
+        data-t={t}
+        data-ids={ids?.join(',') ?? ''}
         title={title}
         onPointerDown={onPointerDown}
         onDoubleClick={(e) => openCurve(e.clientX, e.clientY - 8)}
@@ -104,7 +116,7 @@ export function KeyMark({
           e.preventDefault()
           setMenu({ x: e.clientX, y: e.clientY })
         }}
-      />
+      />}
       {menu ? (
         <ContextMenu
           x={menu.x}

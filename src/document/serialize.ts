@@ -4,6 +4,7 @@ import { uid } from '../lib/util'
 import { normalizeCanvas, normalizePlacement } from './canvas'
 import { mediaBaseName } from './media'
 import { emptyProject, type Layer, type LayerBase, type MediaLayer, type MediaSource, type Project } from './types'
+import { normalizeClip, normalizeSound } from './audio'
 
 export const PROJECT_FORMAT = 'creative-fx/project'
 // v2 : canevas à taille fixe (project.canvas). Les v1 s'ouvrent sans canevas.
@@ -29,14 +30,15 @@ function normalizeMedia(raw: unknown): MediaSource | null {
   if (!raw || typeof raw !== 'object') return null
   const m = raw as Partial<MediaSource> & { kind?: string }
   if (typeof m.path !== 'string' || !m.path) return null
+  const rel = typeof m.rel === 'string' && m.rel ? { rel: m.rel } : {}
   if (m.kind === 'video') {
     const v = m as Partial<Extract<MediaSource, { kind: 'video' }>>
     if (!v.info) return null
-    return { kind: 'video', path: m.path, info: v.info, ...(Number(v.start) > 0 ? { start: Number(v.start) } : {}) }
+    return { kind: 'video', path: m.path, ...rel, info: v.info, ...(Number(v.start) > 0 ? { start: Number(v.start) } : {}) }
   }
   if (m.kind === 'image') {
     const i = m as Partial<Extract<MediaSource, { kind: 'image' }>>
-    return { kind: 'image', path: m.path, raw: i.raw === true, develop: { ...DEVELOP, ...i.develop } }
+    return { kind: 'image', path: m.path, ...rel, raw: i.raw === true, develop: { ...DEVELOP, ...i.develop } }
   }
   return null
 }
@@ -54,7 +56,7 @@ function normalizeLayer(l: Partial<Layer> & { kind?: string }): Layer | null {
   }
   if (l.kind === 'group') {
     const g = l as Partial<Extract<Layer, { kind: 'group' }>>
-    return { ...base, kind: 'group', collapsed: g.collapsed === true, children: (g.children ?? []).map(normalizeLayer).filter((x) => x !== null) }
+    return { ...base, kind: 'group', collapsed: g.collapsed === true, ...(g.isolate === true ? { isolate: true } : {}), children: (g.children ?? []).map(normalizeLayer).filter((x) => x !== null) }
   }
   if (l.kind === 'media') {
     const m = l as Partial<MediaLayer>
@@ -98,5 +100,7 @@ export function parseProject(text: string): Project {
     masks: p.masks ?? {},
     assets: p.assets ?? {},
     timeline: { ...def.timeline, ...p.timeline },
+    ...(Array.isArray(p.audio) && p.audio.length ? { audio: p.audio.map(normalizeClip).filter((c) => c !== null) } : {}),
+    ...(p.videoSound ? { videoSound: normalizeSound(p.videoSound) } : {}),
   }
 }

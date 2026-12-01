@@ -14,6 +14,7 @@ import { Choice, Row, Scrub, Toggle } from './fields'
 import { CubeField } from './CubeField'
 import { CurveField } from './CurveField'
 import { GradientField, PaletteField } from './PaletteField'
+import { FontField } from './FontField'
 
 export function KeyframeButton({ slot, time, value, onSlot }: { slot: ParamSlot; time: number; value: ParamValue; onSlot: (s: ParamSlot) => void }) {
   const animated = isAnimated(slot)
@@ -139,7 +140,9 @@ function Field({
     }
     case 'text':
       return row(
-        schema.multiline ? (
+        schema.font ? (
+          <FontField value={String(value)} onChange={onChange} />
+        ) : schema.multiline ? (
           <textarea className="text" value={String(value)} onChange={(e) => onChange(e.target.value)} rows={3} />
         ) : (
           <input className="text" type="text" value={String(value)} onChange={(e) => onChange(e.target.value)} />

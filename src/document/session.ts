@@ -3,6 +3,8 @@
 
 import { Emitter } from '../lib/util'
 import type { KeyRef } from './keyframes'
+import type { MissingMedia } from './relink'
+import type { TimeView } from '../lib/timeview'
 
 export interface ViewState {
   /** Pixels écran (CSS) par pixel image pleine résolution. */
@@ -20,8 +22,16 @@ export interface SessionState {
   activeToolId: string
   /** Options de chaque outil (valeurs issues de son schéma). */
   toolOptions: Record<string, Record<string, unknown>>
+  /** Son sélectionné dans la timeline : 'video' (son de la vidéo principale) ou l'id d'une piste. */
+  selectedSound: string | null
   /** Images-clés sélectionnées dans la timeline (Maj / Ctrl + clic), toutes sur le même calque. */
   keySelection: { layerId: string; keys: KeyRef[] } | null
+  /** Médias introuvables à l'ouverture du projet (fenêtre « Médias introuvables »). */
+  missingMedia: MissingMedia[]
+  /** Fenêtre « Médias introuvables » fermée (« Plus tard ») ; l'icône du calque la rouvre. */
+  missingHidden: boolean
+  /** Partie visible de la timeline (null : toute la durée). */
+  timeView: TimeView | null
   /** Temps courant en secondes. */
   time: number
   playing: boolean
@@ -37,6 +47,10 @@ export function initialSession(): SessionState {
     activeToolId: 'pan-zoom',
     toolOptions: {},
     keySelection: null,
+    selectedSound: null,
+    timeView: null,
+    missingMedia: [],
+    missingHidden: false,
     time: 0,
     playing: false,
     loop: true,

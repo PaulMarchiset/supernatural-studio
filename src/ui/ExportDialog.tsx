@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react'
 
 import { Dropdown } from './params/Dropdown'
+import { FontField } from './params/FontField'
+import { usePersistedText } from './persist'
 import { Row } from './params/fields'
 import { useProject, useRendererTick, useServices, type ExportKind, type ExportOptions, type ExportProgress } from './services'
+import { ModalClose } from './ModalClose'
 
 const KINDS: { kind: ExportKind; label: string }[] = [
   { kind: 'png', label: 'PNG' },
@@ -19,6 +22,15 @@ function specs(kind: ExportKind, depth: 16 | 32): string {
   if (kind === 'tiff') return depth === 32 ? '32 bits flottant · linéaire · sans perte' : '16 bits · sRGB · LZW sans perte'
   if (kind === 'h264') return 'H.264 · 8 bits 4:2:0 · Rec.709'
   return 'ProRes 422 HQ · 10 bits'
+}
+
+/** Année courante (au chargement de la fenêtre). */
+const YEAR = new Date().getFullYear()
+
+/** « © 2026 » devant les crédits (s'ils n'en ont pas déjà). */
+function withCopyright(text: string, year = YEAR): string {
+  const t = text.trim()
+  return /^©/.test(t) ? t : `© ${year}${t ? ` ${t}` : ' '}`
 }
 
 const cm = (px: number, dpi: number) => ((px / dpi) * 2.54).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
@@ -54,6 +66,11 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   // Canevas saisi en cm : sa résolution d'impression par défaut.
   const canvasDpi = useProject((p) => p.canvas?.dpi)
   const [options, setOptions] = useState<ExportOptions>({ depth: 16, dpi: canvasDpi ?? 300 })
+  // Crédits de l'auteur : mémorisés d'un export à l'autre.
+  const [credit, setCredit] = usePersistedText('ss.export.credit')
+  const [burnPref, setBurn] = usePersistedText('ss.export.burn', 'left')
+  const [burnFont, setBurnFont] = usePersistedText('ss.export.font', 'Inter Tight Variable')
+  const burn = (['none', 'left', 'center', 'right'].includes(burnPref) ? burnPref : 'left') as 'none' | 'left' | 'center' | 'right'
   const [progress, setProgress] = useState<ExportProgress | null>(null)
   const [result, setResult] = useState<{ ok: boolean; text: string; path?: string } | null>(null)
   const abort = useRef<AbortController | null>(null)
@@ -70,7 +87,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     setResult(null)
     setProgress({ done: 0, total: 1 })
     try {
-      const path = await actions.exportMedia(kind, { ...options, depth }, setProgress, abort.current.signal)
+      const path = await actions.exportMedia(kind, { ...options, depth, credit: credit.trim() || undefined, burn: credit.trim() && burn !== 'none' ? burn : null, burnFont }, setProgress, abort.current.signal)
       if (path) setResult({ ok: true, text: path, path })
       else {
         setProgress(null)
@@ -83,7 +100,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="modal-back" onClick={() => !running && onClose()}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && !running && onClose()}>
+        <ModalClose onClose={onClose} disabled={running} />
         <h3>Exporter</h3>
         <div className="modal-body">
           <Row label="Format">
@@ -123,6 +141,48 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               </div>
             </Row>
           ) : null}
+          <Row label="Crédits">
+            <div className="credit-field">
+              <input
+                className="text"
+                type="text"
+                value={credit}
+                placeholder={`© ${YEAR} Nom`}
+                maxLength={200}
+                disabled={running}
+                title="Auteur et copyright, écrits dans les métadonnées du fichier"
+                onChange={(e) => setCredit(e.target.value)}
+              />
+              <button
+                className="icon-btn"
+                title="Ajouter « © année » au début"
+                disabled={running || /^\s*©/.test(credit)}
+                onClick={() => setCredit(withCopyright(credit))}
+              >
+                ©
+              </button>
+            </div>
+          </Row>
+          {credit.trim() ? (
+            <Row label="Sur l'image">
+              <Segments
+                value={burn}
+                options={[
+                  { value: 'none', label: 'Non' },
+                  { value: 'left', label: '◣' },
+                  { value: 'center', label: '▂' },
+                  { value: 'right', label: '◢' },
+                ]}
+                onChange={setBurn}
+                disabled={running}
+              />
+            </Row>
+          ) : null}
+          {credit.trim() && burn !== 'none' ? (
+            <Row label="Police">
+              <FontField value={burnFont} onChange={setBurnFont} />
+            </Row>
+          ) : null}
           <p className="export-specs">
             {fullWidth > 0 ? `${fullWidth} × ${fullHeight} px · ` : ''}
             {specs(kind, depth)}
@@ -136,24 +196,20 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
         {result ? <p className={result.ok ? 'ok' : 'error-box'}>{result.text}</p> : null}
-        <div className={`modal-actions${result?.path ? ' three' : ''}`}>
+        <div className={`modal-actions${result?.path ? '' : ' one'}`}>
           {running ? (
             <button onClick={() => abort.current?.abort()}>Annuler l'export</button>
           ) : result?.path ? (
             <>
-              <button onClick={onClose}>Fermer</button>
               <button onClick={() => reveal(result.path!, true)}>Dossier</button>
               <button className="primary" onClick={() => reveal(result.path!, false)}>
                 Ouvrir
               </button>
             </>
           ) : (
-            <>
-              <button onClick={onClose}>Fermer</button>
-              <button className="primary" onClick={() => void start()}>
-                Exporter…
-              </button>
-            </>
+            <button className="primary" onClick={() => void start()}>
+              Exporter…
+            </button>
           )}
         </div>
       </div>

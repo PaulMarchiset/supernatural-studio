@@ -126,6 +126,9 @@ struct ExportImageMeta {
     /// Résolution d'impression (points par pouce), facultative.
     #[serde(default)]
     dpi: Option<f32>,
+    /// Crédits de l'auteur, facultatifs.
+    #[serde(default)]
+    credit: Option<String>,
 }
 
 /// Corps : trame sRGB u16 (ou u8), `meta = { path, format }`.
@@ -135,7 +138,7 @@ pub async fn export_image(app: AppHandle, request: Request<'_>) -> CmdResult<()>
     blocking(&app, move |_| {
         let (header, data) = frame::unpack(&body)?;
         let meta: ExportImageMeta = serde_json::from_value(header.meta.clone()).map_err(|e| e.to_string())?;
-        crate::io::export::write_image(&meta.path, meta.format, &header, data, meta.dpi)
+        crate::io::export::write_image(&meta.path, meta.format, &header, data, meta.dpi, meta.credit.as_deref())
     })
     .await
 }
@@ -237,8 +240,17 @@ pub fn open_url(url: String) -> CmdResult<()> {
 
 /// Recopie un message du front dans la sortie du processus (terminal de `tauri dev`).
 #[tauri::command]
-pub fn log_frontend(level: String, message: String) {
+pub fn log_frontend(app: AppHandle, level: String, message: String) {
     eprintln!("[front:{level}] {message}");
+    if let Some(j) = app.try_state::<crate::journal::Journal>() {
+        j.write(&level, &message);
+    }
+}
+
+/// Chemin du journal (Aide → Journal).
+#[tauri::command]
+pub fn journal_path(app: AppHandle) -> CmdResult<PathBuf> {
+    app.try_state::<crate::journal::Journal>().map(|j| j.path().to_path_buf()).ok_or_else(|| "journal indisponible".to_string())
 }
 
 #[tauri::command]
@@ -249,6 +261,109 @@ pub async fn text_read(path: PathBuf) -> CmdResult<String> {
 #[tauri::command]
 pub async fn text_write(path: PathBuf, contents: String) -> CmdResult<()> {
     std::fs::write(&path, contents).map_err(|e| format!("écriture {} : {e}", path.display()))
+}
+
+/// Son d'un fichier pour l'aperçu : PCM s16le stéréo 48 kHz.
+#[tauri::command]
+pub async fn audio_decode(path: PathBuf) -> CmdResult<Response> {
+    tauri::async_runtime::spawn_blocking(move || crate::io::sound::decode_pcm(&path).map(Response::new))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Familles de polices installées (lues une fois, gardées).
+#[tauri::command]
+pub async fn fonts_list() -> CmdResult<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(crate::fonts::families).await.map_err(|e| e.to_string())
+}
+
+/// Fichier de réglages de l'app (`<données>/settings/<nom>.json`) ; nom : lettres, chiffres, `-`.
+fn settings_file(app: &AppHandle, name: &str) -> CmdResult<PathBuf> {
+    if name.is_empty() || name.len() > 40 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err(format!("nom de réglage invalide : {name:?}"));
+    }
+    Ok(app.path().app_data_dir().map_err(|e| format!("données de l'app : {e}"))?.join("settings").join(format!("{name}.json")))
+}
+
+/// Contenu d'un fichier de réglages (None s'il n'existe pas encore).
+#[tauri::command]
+pub async fn settings_read(app: AppHandle, name: String) -> CmdResult<Option<String>> {
+    let path = settings_file(&app, &name)?;
+    match std::fs::read_to_string(&path) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{} : {e}", path.display())),
+    }
+}
+
+/// Écrit un fichier de réglages (fichier temporaire puis renommage).
+#[tauri::command]
+pub async fn settings_write(app: AppHandle, name: String, contents: String) -> CmdResult<()> {
+    let path = settings_file(&app, &name)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, contents).map_err(|e| format!("{} : {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("{} : {e}", path.display()))
+}
+
+/// Dossier des copies de secours (données de l'app).
+fn recovery_dir(app: &AppHandle) -> CmdResult<PathBuf> {
+    Ok(app.path().app_data_dir().map_err(|e| format!("données de l'app : {e}"))?.join("recovery"))
+}
+
+#[tauri::command]
+pub async fn recovery_write(app: AppHandle, id: String, contents: String) -> CmdResult<()> {
+    crate::recovery::write(&recovery_dir(&app)?, &id, &contents)
+}
+
+#[tauri::command]
+pub async fn recovery_remove(app: AppHandle, id: String) -> CmdResult<()> {
+    crate::recovery::remove(&recovery_dir(&app)?, &id)
+}
+
+#[derive(Deserialize)]
+pub struct PackageFile {
+    src: PathBuf,
+    name: String,
+}
+
+/// Écrit un paquet .pmp : le projet (chemins relatifs `media/…`) et ses médias.
+#[tauri::command]
+pub async fn package_write(dest: PathBuf, project: String, files: Vec<PackageFile>) -> CmdResult<()> {
+    let files: Vec<(PathBuf, String)> = files.into_iter().map(|f| (f.src, f.name)).collect();
+    tauri::async_runtime::spawn_blocking(move || crate::package::write(&dest, &project, &files))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Décompresse un paquet .pmp à côté de lui ; renvoie le chemin de son project.pmx.
+#[tauri::command]
+pub async fn package_open(path: PathBuf) -> CmdResult<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || crate::package::unpack(&path)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn files_exist(paths: Vec<PathBuf>) -> CmdResult<Vec<bool>> {
+    Ok(crate::package::exist(&paths))
+}
+
+/// Cherche des fichiers par leur nom dans des dossiers et leurs sous-dossiers.
+#[tauri::command]
+pub async fn files_find(roots: Vec<PathBuf>, names: Vec<String>) -> CmdResult<Vec<Option<PathBuf>>> {
+    tauri::async_runtime::spawn_blocking(move || crate::package::find_by_name(&roots, &names)).await.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+pub struct RecoveryEntry {
+    id: String,
+    contents: String,
+}
+
+#[tauri::command]
+pub async fn recovery_list(app: AppHandle) -> CmdResult<Vec<RecoveryEntry>> {
+    Ok(crate::recovery::list(&recovery_dir(&app)?)?.into_iter().map(|(id, contents)| RecoveryEntry { id, contents }).collect())
 }
 
 /// Analyse d'une vidéo entière (`kind` : "tracking"). Progression sur `on_progress`,

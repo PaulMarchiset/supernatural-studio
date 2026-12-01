@@ -15,6 +15,61 @@ use serde::Deserialize;
 use super::ffmpeg;
 use super::frame::{DType, FrameHeader};
 
+/// Logiciel, écrit dans les métadonnées de chaque fichier exporté (Software du
+/// PNG / TIFF, encoder de la vidéo), et mention « Made with » (Comment du PNG,
+/// comment de la vidéo). Les crédits de l'auteur, saisis à l'export, vont dans
+/// Author / Artist et Copyright.
+pub const SOFTWARE: &str = concat!("Supernatural Studio ", env!("CARGO_PKG_VERSION"));
+pub const MADE_WITH: &str = "Made with Supernatural Studio";
+
+/// Crédits de l'auteur nettoyés : sans caractère de contrôle, 200 caractères au plus, None si vide.
+fn clean_credit(credit: Option<&str>) -> Option<String> {
+    let c: String = credit?.chars().filter(|c| !c.is_control()).take(200).collect();
+    let c = c.trim();
+    (!c.is_empty()).then(|| c.to_string())
+}
+
+/// Le TIFF n'accepte que l'ASCII : © → (c), lettres accentuées sans accent, le reste → ?.
+fn ascii_fold(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_ascii() {
+            out.push(c);
+            continue;
+        }
+        let r = match c {
+            '©' => "(c)",
+            '®' => "(r)",
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => "A",
+            'ç' => "c",
+            'Ç' => "C",
+            'è' | 'é' | 'ê' | 'ë' => "e",
+            'È' | 'É' | 'Ê' | 'Ë' => "E",
+            'ì' | 'í' | 'î' | 'ï' => "i",
+            'Ì' | 'Í' | 'Î' | 'Ï' => "I",
+            'ñ' => "n",
+            'Ñ' => "N",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => "o",
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' => "O",
+            'ù' | 'ú' | 'û' | 'ü' => "u",
+            'Ù' | 'Ú' | 'Û' | 'Ü' => "U",
+            'ý' | 'ÿ' => "y",
+            'œ' => "oe",
+            'Œ' => "OE",
+            'æ' => "ae",
+            'Æ' => "AE",
+            'ß' => "ss",
+            '\u{2019}' | '\u{2018}' => "'",
+            '\u{201C}' | '\u{201D}' | '«' | '»' => "\"",
+            '\u{2013}' | '\u{2014}' => "-",
+            _ => "?",
+        };
+        out.push_str(r);
+    }
+    out
+}
+
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ImageFormat {
@@ -27,15 +82,16 @@ pub enum ImageFormat {
 /// - PNG : 8 ou 16 bits, marqueur sRGB, résolution d'impression (pHYs).
 /// - TIFF : 8 / 16 bits (sRGB) ou 32 bits flottant (lumière linéaire), LZW,
 ///   résolution d'impression et profil ICC intégré (sRGB ou sRGB linéaire).
-pub fn write_image(path: &Path, format: ImageFormat, header: &FrameHeader, data: &[u8], dpi: Option<f32>) -> Result<(), String> {
+pub fn write_image(path: &Path, format: ImageFormat, header: &FrameHeader, data: &[u8], dpi: Option<f32>, credit: Option<&str>) -> Result<(), String> {
+    let credit = clean_credit(credit);
     let res = match format {
-        ImageFormat::Png => write_png(path, header, data, dpi),
-        ImageFormat::Tiff => write_tiff(path, header, data, dpi),
+        ImageFormat::Png => write_png(path, header, data, dpi, credit.as_deref()),
+        ImageFormat::Tiff => write_tiff(path, header, data, dpi, credit.as_deref()),
     };
     res.map_err(|e| format!("écriture {} : {e}", path.display()))
 }
 
-fn write_png(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>) -> Result<(), String> {
+fn write_png(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>, credit: Option<&str>) -> Result<(), String> {
     let depth = match header.dtype {
         DType::U8 => png::BitDepth::Eight,
         DType::U16 => png::BitDepth::Sixteen,
@@ -46,6 +102,13 @@ fn write_png(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>) -
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(depth);
     enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    enc.add_text_chunk("Software".into(), SOFTWARE.into()).map_err(|e| e.to_string())?;
+    enc.add_text_chunk("Comment".into(), MADE_WITH.into()).map_err(|e| e.to_string())?;
+    if let Some(c) = credit {
+        // iTXt : UTF-8 (le tEXt est limité au Latin-1).
+        enc.add_itxt_chunk("Author".into(), c.into()).map_err(|e| e.to_string())?;
+        enc.add_itxt_chunk("Copyright".into(), c.into()).map_err(|e| e.to_string())?;
+    }
     if let Some(dpi) = dpi.filter(|d| *d > 0.0) {
         let ppm = (dpi as f64 / 0.0254).round() as u32;
         enc.set_pixel_dims(Some(png::PixelDimensions { xppu: ppm, yppu: ppm, unit: png::Unit::Meter }));
@@ -63,7 +126,7 @@ fn write_png(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>) -
     }
 }
 
-fn write_tiff(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>) -> Result<(), String> {
+fn write_tiff(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>, credit: Option<&str>) -> Result<(), String> {
     use tiff::encoder::{colortype, Compression, Predictor, Rational, TiffEncoder};
     use tiff::tags::{ResolutionUnit, Tag};
 
@@ -76,6 +139,7 @@ fn write_tiff(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>) 
         enc = enc.with_predictor(Predictor::Horizontal);
     }
     let icc = super::icc::srgb_profile(float);
+    let credit = credit.map(ascii_fold);
     let resolution = dpi.filter(|d| *d > 0.0).map(|d| Rational { n: (d * 100.0).round() as u32, d: 100 });
 
     macro_rules! write {
@@ -85,6 +149,11 @@ fn write_tiff(path: &Path, header: &FrameHeader, data: &[u8], dpi: Option<f32>) 
                 img.resolution(ResolutionUnit::Inch, r);
             }
             img.encoder().write_tag(Tag::IccProfile, &icc[..]).map_err(|e| e.to_string())?;
+            img.encoder().write_tag(Tag::Software, SOFTWARE).map_err(|e| e.to_string())?;
+            if let Some(c) = credit.as_deref() {
+                img.encoder().write_tag(Tag::Artist, c).map_err(|e| e.to_string())?;
+                img.encoder().write_tag(Tag::Copyright, c).map_err(|e| e.to_string())?;
+            }
             img.write_data(&$px).map_err(|e| e.to_string())
         }};
     }
@@ -107,17 +176,30 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let h16 = FrameHeader::new(2, 1, DType::U16, ColorSpace::Srgb);
         let px16: Vec<u8> = [0u16, 1000, 30000, 65535, 65535, 0, 12345, 65535].iter().flat_map(|v| v.to_le_bytes()).collect();
-        write_image(&dir.join("a.png"), ImageFormat::Png, &h16, &px16, Some(300.0)).unwrap();
-        write_image(&dir.join("a.tif"), ImageFormat::Tiff, &h16, &px16, Some(300.0)).unwrap();
+        write_image(&dir.join("a.png"), ImageFormat::Png, &h16, &px16, Some(300.0), Some("© 2026 Zoé")).unwrap();
+        write_image(&dir.join("a.tif"), ImageFormat::Tiff, &h16, &px16, Some(300.0), Some("© 2026 Zoé")).unwrap();
         // Relecture : valeurs 16 bits intactes.
         let back = image::open(dir.join("a.png")).unwrap().to_rgba16();
         assert_eq!(back.get_pixel(0, 0).0, [0, 1000, 30000, 65535]);
         let back = image::open(dir.join("a.tif")).unwrap().to_rgba16();
         assert_eq!(back.get_pixel(1, 0).0, [65535, 0, 12345, 65535]);
 
+        // Crédits : Software / Comment du PNG, Software du TIFF.
+        let png = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(dir.join("a.png")).unwrap())).read_info().unwrap();
+        let text: Vec<(String, String)> = png.info().uncompressed_latin1_text.iter().map(|c| (c.keyword.clone(), c.text.clone())).collect();
+        assert!(text.contains(&("Software".into(), SOFTWARE.into())));
+        assert!(text.contains(&("Comment".into(), MADE_WITH.into())));
+        let utf8: Vec<(String, String)> = png.info().utf8_text.iter().map(|c| (c.keyword.clone(), c.get_text().unwrap())).collect();
+        assert!(utf8.contains(&("Author".into(), "© 2026 Zoé".into())));
+        assert!(utf8.contains(&("Copyright".into(), "© 2026 Zoé".into())));
+        let mut tif = tiff::decoder::Decoder::new(std::fs::File::open(dir.join("a.tif")).unwrap()).unwrap();
+        assert_eq!(tif.get_tag_ascii_string(tiff::tags::Tag::Software).unwrap(), SOFTWARE);
+        assert_eq!(tif.get_tag_ascii_string(tiff::tags::Tag::Artist).unwrap(), "(c) 2026 Zoe");
+        assert_eq!(clean_credit(Some("  \n ")), None);
+
         let hf = FrameHeader::new(1, 1, DType::F32, ColorSpace::Linear);
         let pxf: Vec<u8> = [0.18f32, 2.5, 0.0, 1.0].iter().flat_map(|v| v.to_le_bytes()).collect();
-        write_image(&dir.join("f.tif"), ImageFormat::Tiff, &hf, &pxf, Some(300.0)).unwrap();
+        write_image(&dir.join("f.tif"), ImageFormat::Tiff, &hf, &pxf, Some(300.0), None).unwrap();
         let back = image::open(dir.join("f.tif")).unwrap().to_rgba32f();
         assert!((back.get_pixel(0, 0).0[1] - 2.5).abs() < 1e-6, "valeur HDR conservée");
     }
@@ -134,22 +216,18 @@ pub enum VideoCodec {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AudioSource {
-    pub path: PathBuf,
-    pub start: f64,
-    pub duration: f64,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct VideoExportOptions {
     pub path: PathBuf,
     pub width: u32,
     pub height: u32,
     pub fps: f64,
     pub codec: VideoCodec,
-    /// Piste audio à recopier (en général la vidéo source).
-    pub audio: Option<AudioSource>,
+    /// Sons à mixer (son de la vidéo principale, pistes son) ; vide = sans son.
+    #[serde(default)]
+    pub sounds: Vec<super::sound::SoundInput>,
+    /// Crédits de l'auteur (metadata artist / copyright).
+    #[serde(default)]
+    pub credit: Option<String>,
 }
 
 impl VideoExportOptions {
@@ -186,10 +264,10 @@ impl Encoders {
         cmd.args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", pix_in])
             .args(["-s", &format!("{}x{}", opts.width, opts.height)])
             .args(["-framerate", &format!("{}", opts.fps), "-i", "-"]);
-        if let Some(a) = &opts.audio {
-            cmd.args(["-ss", &format!("{:.6}", a.start), "-t", &format!("{:.6}", a.duration), "-i"])
-                .arg(&a.path)
-                .args(["-map", "0:v:0", "-map", "1:a:0?"]);
+        let has_audio = !opts.sounds.is_empty();
+        if has_audio {
+            let (inputs, graph) = super::sound::mix_args(&opts.sounds, 1);
+            cmd.args(inputs).args(["-filter_complex", &graph, "-map", "0:v:0", "-map", "[aout]"]);
         }
         match opts.codec {
             VideoCodec::H264 => {
@@ -213,7 +291,7 @@ impl Encoders {
                     "-movflags",
                     "+faststart",
                 ]);
-                if opts.audio.is_some() {
+                if has_audio {
                     cmd.args(["-c:a", "aac", "-b:a", "192k"]);
                 }
             }
@@ -234,13 +312,19 @@ impl Encoders {
                     "-colorspace",
                     "bt709",
                 ]);
-                if opts.audio.is_some() {
+                if has_audio {
                     cmd.args(["-c:a", "pcm_s16le"]);
                 }
             }
         }
-        if opts.audio.is_some() {
+        if has_audio {
+            // Le son est prolongé de silence (apad) : l'export s'arrête avec la dernière image.
             cmd.arg("-shortest");
+        }
+        // ffmpeg n'écrase pas un « encoder » donné (AV_DICT_DONT_OVERWRITE).
+        cmd.args(["-metadata", &format!("encoder={SOFTWARE}"), "-metadata", &format!("comment={MADE_WITH}")]);
+        if let Some(c) = clean_credit(opts.credit.as_deref()) {
+            cmd.args(["-metadata", &format!("artist={c}"), "-metadata", &format!("copyright={c}")]);
         }
         cmd.arg(&opts.path);
 

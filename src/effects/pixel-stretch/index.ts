@@ -8,7 +8,7 @@ import frag from './pixel-stretch.frag?raw'
 export default defineEffect({
   id: 'pixel-stretch',
   name: 'Étirement',
-  category: 'Déformation',
+  category: 'Pixels',
   description: "Étire la rangée de pixels d'une ligne jusqu'au bord de l'image.",
   params: {
     origin: { type: 'point', label: 'Ligne', default: [0.5, 0.5], animatable: true, help: 'Un point de la ligne (outil Ligne)' },

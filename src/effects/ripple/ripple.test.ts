@@ -30,7 +30,7 @@ const ctx = (over: Partial<PassContext> = {}): PassContext => ({
   pxScale: 0.25,
   time: 0,
   frame: 0,
-  fps: 30,
+  fps: 30, duration: 5,
   iteration: 0,
   exporting: false,
   ...over,

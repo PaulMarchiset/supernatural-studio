@@ -16,7 +16,7 @@ import {
 import { arcPoints, pathBBox } from './path-bbox'
 import { edt2d, sdfFromCoverage } from './sdf'
 import { cssFont, sdfDepth, shapeDepth, shapeTextureKey } from './shape-texture'
-import { ringSpeed, systemCount, systemUniforms } from './systems'
+import { boundaryOffset, ringFactor, effectiveDelay, loopLength, loopTurns, loopWindow, ringSpeed, ringStart, ringTurn, systemCount, systemUniforms } from './systems'
 
 describe('systèmes d’anneaux', () => {
   const base = { rayon: 500, anneaux: 6, graine: 1, points: [[0.2, 0.3], [0.7, 0.6]] }
@@ -47,10 +47,81 @@ describe('systèmes d’anneaux', () => {
     expect(systemUniforms(p, 1).u_sysRings).toBe(6)
   })
 
+  it('vitesses propres : courbe (centre → bord) et écart des aléatoires', () => {
+    const diag = (x: number) => x
+    expect([0, 1, 2].map((k) => ringFactor('courbe', k, 3, { curve: diag }))).toEqual([-1, 0, 1])
+    expect(ringFactor('courbe', 0, 1, { curve: () => 0.75 })).toBe(0.5)
+    // Écart 0 : toutes à pleine vitesse ; 100 : de 0 à pleine vitesse.
+    expect(ringFactor('aleatoire', 0, 4, { h0: 0.7, h1: 0.2, ecart: 0 })).toBe(1)
+    expect(ringFactor('aleatoire', 0, 4, { h0: 0.2, h1: 0.2, ecart: 100 })).toBeCloseTo(-0.2, 9)
+    expect(ringFactor('aleatoire', 0, 4, { h0: 0.7, h1: 0, ecart: 70 })).toBeCloseTo(0.3, 9)
+  })
+
   it('vitesses propres : alternées et en dégradé (les anneaux glissent)', () => {
     expect([0, 1, 2].map((k) => ringSpeed('alterne', k, 3, 30))).toEqual([30, -30, 30])
     const d = [0, 1, 2].map((k) => ringSpeed('degrade', k, 3, 30))
     expect(d).toEqual([10, 20, 30])
+  })
+})
+
+describe('départ et boucle des anneaux', () => {
+  it('départ anneau par anneau : du centre, du bord, au hasard dans l’étendue', () => {
+    expect([0, 1, 2, 3].map((k) => ringStart('centre', k, 4, 0.5, 0))).toEqual([0, 0.5, 1, 1.5])
+    expect([0, 1, 2, 3].map((k) => ringStart('bord', k, 4, 0.5, 0))).toEqual([1.5, 1, 0.5, 0])
+    expect(ringStart('hasard', 2, 4, 0.5, 0.5)).toBe(0.75)
+    expect(ringStart('ensemble', 3, 4, 0.5, 0.9)).toBe(0)
+  })
+
+  it('sans boucle : immobile avant son départ, puis vitesse × temps', () => {
+    expect(ringTurn(30, 1, 2, 0, true, 0)).toBe(0)
+    expect(ringTurn(30, 3, 2, 0, true, 0)).toBe(30)
+    expect(ringTurn(30, 3, 2, 0, false, 0)).toBe(90)
+  })
+
+  it('longueur de boucle : la sienne, sinon celle du projet', () => {
+    expect(loopLength({ boucle: false, dureeBoucle: 4 }, 10)).toBe(0)
+    expect(loopLength({ boucle: true, dureeBoucle: 0 }, 10)).toBe(10)
+    expect(loopLength({ boucle: true, dureeBoucle: 4 }, 10)).toBe(4)
+  })
+
+  it('tours entiers (« Tours » × facteur), au moins un si l’anneau tourne', () => {
+    expect(loopTurns(3, 1)).toBe(3)
+    expect(loopTurns(3, -1)).toBe(-3)
+    expect(loopTurns(4, 0.5)).toBe(2)
+    expect(loopTurns(1, 0.3)).toBe(1)
+    expect(loopTurns(1, -0.3)).toBe(-1)
+    expect(loopTurns(0, 0.7)).toBe(0)
+  })
+
+  it('décentrage : bord extérieur fixe, contours toujours emboîtés', () => {
+    const N = 8
+    const R = 400
+    expect(boundaryOffset(N, N, R, 0.9, 30)).toEqual([0, 0])
+    for (let j = 1; j < N; j++) {
+      const a = boundaryOffset(j, N, R, 0.9, 30)
+      const b = boundaryOffset(j + 1, N, R, 0.9, 30)
+      // Cercle j dans le cercle j + 1 : écart des centres + rayon j < rayon j + 1.
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1]) + (j * R) / N).toBeLessThan(((j + 1) * R) / N)
+    }
+  })
+
+  it('en boucle, la fin retombe sur le début (modulo 360°)', () => {
+    const L = 6
+    const mod = (a: number) => ((a % 360) + 360) % 360
+    for (const turns of [1, -2, 5]) {
+      expect(mod(ringTurn(turns, L, 0, L, false, 0))).toBeCloseTo(mod(ringTurn(turns, 0, 0, L, false, 0)), 6)
+      // Échelonné : 6 anneaux, délai réduit pour que tous aient le temps de tourner.
+      const d = effectiveDelay(2, 6, L)
+      expect(d).toBeCloseTo(0.9, 9)
+      const w = loopWindow(L, 6, d)
+      for (let k = 0; k < 6; k++) {
+        const start = ringStart('centre', k, 6, d, 0)
+        expect(start + w).toBeLessThanOrEqual(L + 1e-9)
+        expect(mod(ringTurn(turns, L - 1e-9, start, L, true, w))).toBeCloseTo(0, 3)
+        expect(ringTurn(turns, start, start, L, true, w)).toBeCloseTo(0, 9)
+        expect(Math.abs(ringTurn(turns, start + w - 1e-9, start, L, true, w))).toBeCloseTo(360 * Math.abs(turns), 3)
+      }
+    }
   })
 })
 

@@ -10,7 +10,7 @@ import { MAX_DETAIL, warpUniforms } from './warp'
 
 export default defineEffect({
   id: 'warp',
-  name: 'Déformation',
+  name: 'Turbulence',
   category: 'Déformation',
   description: 'Bosses et ondulations lentes sur toute l’image, animées dans le temps.',
   params: {

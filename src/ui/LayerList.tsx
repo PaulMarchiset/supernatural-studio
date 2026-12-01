@@ -73,6 +73,7 @@ function Row({
   const time = useSession((s) => s.time)
   useRendererTick()
   const error = renderer.layerErrors().get(layer.id)
+  const missing = useSession((s) => s.missingMedia.some((m) => m.layerId === layer.id))
   const [renaming, setRenaming] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   // Média : l'icône dit le type, le nom est celui du fichier.
@@ -142,7 +143,18 @@ function Row({
           {meta && !renaming ? <span className="layer-meta">{meta}</span> : null}
         </div>
         {layer.maskId && layer.kind !== 'group' ? <Icon name="square-dashed" size={14} className="layer-flag" /> : null}
-        {error ? <span className="err-flag">!</span> : null}
+        {missing ? (
+          <button
+            className="icon-btn tiny missing-flag"
+            title="Média introuvable · retrouver"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => actions.showMissing()}
+          >
+            <Icon name="alert" size={14} />
+          </button>
+        ) : error ? (
+          <span className="err-flag">!</span>
+        ) : null}
         {/* Actions au survol (et dans le menu du clic droit). */}
         <div className="row-actions" onPointerDown={(e) => e.stopPropagation()}>
           <button className="icon-btn tiny" title="Dupliquer  Ctrl+J" onClick={() => act.duplicate(layer.id)}>
@@ -199,7 +211,7 @@ function Row({
 }
 
 export function LayerList() {
-  const { store, session, effects, tools, actions } = useServices()
+  const { store, session, effects, tools, actions, presets } = useServices()
   const layers = useProject((p) => p.layers)
   const noSource = !useProject(hasMedia)
   const canvas = useProject((p) => !!p.canvas)
@@ -208,10 +220,12 @@ export function LayerList() {
   const [dragging, setDragging] = useState<string | null>(null)
   const [target, setTarget] = useState<DropTarget | null>(null)
 
-  const add = (effectId: string) => {
+  const add = (effectId: string, presetId?: string) => {
     const def = effects.get(effectId)
     if (!def) return
-    const layer = createEffectLayer(effectId, def.name, effects.defaults(effectId))
+    const preset = presetId ? presets.list().find((p) => p.id === presetId) : undefined
+    const params = preset ? { ...effects.defaults(effectId), ...structuredClone(preset.params) } : effects.defaults(effectId)
+    const layer = createEffectLayer(effectId, preset ? preset.name : def.name, params)
     store.apply(`Ajouter ${def.name}`, (p) => addLayerNear(p, layer, activeId))
     // Effet avec son propre outil (pinceau de fluidité, centres…) : on le prend directement.
     const proj = store.get()

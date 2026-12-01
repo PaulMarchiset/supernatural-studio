@@ -15,3 +15,14 @@ export function usePersistedNumber(key: string, initial: number): [number, (v: n
     },
   ]
 }
+
+export function usePersistedText(key: string, initial = ''): [string, (v: string) => void] {
+  const [v, setV] = useState(() => localStorage.getItem(key) ?? initial)
+  return [
+    v,
+    (t: string) => {
+      setV(t)
+      localStorage.setItem(key, t)
+    },
+  ]
+}

@@ -2,6 +2,7 @@
 
 import type { DevelopParams, VideoInfo } from '../platform/types'
 import type { ParamValue, Vec2 } from './params'
+import type { AudioClip, SoundSettings } from './audio'
 
 export type { DevelopParams, VideoInfo }
 
@@ -68,11 +69,17 @@ export interface Animated<T = ParamValue> {
 export type ParamSlot = ParamValue | Animated
 
 /** Fichier d'un calque média : photo (RAW ou non) ou vidéo. */
+/**
+ * Fichier d'un calque média. `path` : chemin absolu (relatif dans un paquet
+ * .pmp) ; `rel` : chemin relatif au .pmx, écrit à l'enregistrement, pour
+ * retrouver un média déplacé avec son projet (document/relink.ts).
+ */
 export type MediaSource =
-  | { kind: 'image'; path: string; raw: boolean; develop: DevelopParams }
+  | { kind: 'image'; path: string; rel?: string; raw: boolean; develop: DevelopParams }
   | {
       kind: 'video'
       path: string
+      rel?: string
       info: VideoInfo
       /** Début dans le fichier (s) : instant de la vidéo au temps 0 du projet (0 si absent). */
       start?: number
@@ -118,6 +125,12 @@ export interface GroupLayer extends LayerBase {
   kind: 'group'
   children: Layer[]
   collapsed: boolean
+  /**
+   * Isolé : le contenu est rendu sur fond transparent (ses effets ne touchent
+   * que lui), puis posé sur ce qui est en dessous. Sinon (régions, anciens
+   * projets) : le groupe laisse passer, ses effets voient tout le dessous.
+   */
+  isolate?: boolean
 }
 
 /**
@@ -210,6 +223,10 @@ export interface Project {
   masks: Record<string, Mask>
   assets: Record<string, Asset>
   timeline: Timeline
+  /** Pistes son ajoutées (document/audio.ts) ; absent = aucune. */
+  audio?: AudioClip[]
+  /** Son de la vidéo principale : volume, fondus, muet ; absent = tel quel. */
+  videoSound?: SoundSettings
 }
 
 export function emptyProject(): Project {

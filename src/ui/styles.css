@@ -1448,6 +1448,7 @@ input.insp-name:focus {
 /* ---------- Timeline ------------------------------------------------------- */
 
 .timeline {
+  position: relative;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto minmax(0, 280px);
   align-items: center;
@@ -1520,6 +1521,24 @@ input.insp-name:focus {
   left: 0;
   background: var(--fill);
   pointer-events: none;
+}
+/* Zoom de la timeline : partie visible sur toute la durée, en bas de la barre. */
+.tl-window {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: 4px;
+  background: var(--bg2);
+}
+.tl-window > div {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  background: var(--fg);
+  cursor: grab;
 }
 .scrub-track input[type='range'] {
   -webkit-appearance: none;
@@ -1732,6 +1751,7 @@ input.insp-name:focus {
   background: #000c;
 }
 .modal {
+  position: relative;
   width: 520px;
   max-height: 90vh;
   overflow: auto;
@@ -2281,4 +2301,487 @@ input.insp-name:focus {
 }
 .about-author:hover .about-by {
   color: var(--bg4);
+}
+
+/* ---------- Récupération ---------------------------------------------------- */
+
+.modal.recovery {
+  width: 480px;
+}
+.recovery-sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--fg3);
+}
+.recovery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 20px;
+}
+.recovery-item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--bg3);
+}
+.recovery-item:hover {
+  background: var(--bg4);
+}
+/* Case carrée : vide, pleine quand le projet sera rouvert. */
+.recovery-check {
+  grid-row: 1 / 3;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--fg3);
+}
+.recovery-item.on .recovery-check {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+.recovery-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.recovery-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--fg3);
+}
+
+/* ---------- Médias introuvables ---------------------------------------------- */
+
+.modal.missing {
+  width: 560px;
+}
+.missing-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  column-gap: 12px;
+  align-items: center;
+  padding: 8px 4px 8px 12px;
+  background: var(--bg3);
+}
+.missing-item .recovery-name,
+.missing-item .recovery-meta {
+  grid-column: 1;
+}
+.missing-find {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.missing-find:hover {
+  background: var(--fg);
+  color: var(--bg0);
+}
+.modal-actions.one {
+  grid-template-columns: 1fr;
+}
+
+/* ---------- Questions dans l'app ---------------------------------------------- */
+
+.dialog-back {
+  z-index: 300;
+}
+.modal.app-dialog {
+  width: 440px;
+}
+.app-dialog-msg {
+  line-height: 1.45;
+  color: var(--fg2);
+  overflow-wrap: anywhere;
+}
+
+/* Calque dont le média est introuvable : alerte inversée, rouvre la fenêtre. */
+.icon-btn.missing-flag {
+  background: var(--fg);
+  color: var(--bg0);
+}
+
+.credit-field {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+.credit-field input {
+  flex: 1;
+  min-width: 0;
+}
+.credit-field .icon-btn {
+  width: 32px;
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ---------- Aide : raccourcis --------------------------------------------------- */
+
+.modal.shortcuts {
+  width: 820px;
+}
+.shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px 28px;
+  padding: 4px 20px 8px;
+}
+.shortcuts-grid h4 {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  color: var(--fg3);
+}
+.shortcut-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: 12px;
+}
+.shortcut-row kbd {
+  justify-self: start;
+  padding: 1px 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  background: var(--bg3);
+  color: var(--fg);
+  white-space: nowrap;
+}
+.shortcut-row span {
+  color: var(--fg2);
+}
+
+/* ---------- Timeline : pistes dépliées ------------------------------------------ */
+
+/* Pistes dans leur propre zone défilante, alignées sur les colonnes de la timeline. */
+.key-rows {
+  position: relative;
+  margin-top: 8px;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-content: start;
+  column-gap: inherit;
+  overflow-y: auto;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--bg3);
+}
+/* Bord du haut : glisser pour changer la hauteur des pistes. */
+/* Poignée visible en haut de la timeline : un trait court au centre. */
+.tl-resize {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  height: 8px;
+  cursor: ns-resize;
+}
+.tl-resize::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 40px;
+  height: 2px;
+  margin-left: -20px;
+  background: var(--fg3);
+}
+.tl-resize:hover {
+  background: var(--bg3);
+}
+.tl-resize:hover::after {
+  background: var(--fg);
+}
+.marquee {
+  position: absolute;
+  z-index: 3;
+  border: 1px dashed var(--fg);
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+.key-label.layer-pick {
+  justify-self: stretch;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.key-label.layer-pick:hover {
+  color: var(--fg);
+}
+/* Vue d'ensemble (aucun calque sélectionné) : losanges de tous les calques, atténués. */
+.key.ghost {
+  opacity: 0.45;
+  cursor: pointer;
+}
+.key.ghost:hover {
+  opacity: 1;
+}
+
+/* ---------- Préréglages ----------------------------------------------------------- */
+
+.preset-wrap {
+  position: relative;
+}
+.preset-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  width: 240px;
+  padding: 4px;
+  background: var(--bg2);
+  box-shadow: 0 12px 32px #000;
+}
+.preset-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.preset-apply {
+  overflow: hidden;
+  padding: 7px 8px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preset-apply:hover {
+  background: var(--fg);
+  color: var(--bg0);
+}
+.preset-empty {
+  padding: 6px 8px;
+  color: var(--fg3);
+}
+.preset-save {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--bg3);
+}
+.preset-save input {
+  flex: 1;
+  min-width: 0;
+}
+.picker-item.picker-preset {
+  padding-left: 18px;
+  color: var(--fg2);
+}
+
+/* ---------- Champ Police ---------------------------------------------------------- */
+
+.font-field {
+  position: relative;
+  min-width: 0;
+}
+.font-field input {
+  width: 100%;
+}
+.font-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--bg2);
+  box-shadow: 0 12px 32px #000;
+}
+.font-item {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  overflow: hidden;
+  font-size: 15px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-item.hot {
+  background: var(--fg);
+  color: var(--bg0);
+}
+.font-item.on {
+  outline: 1px solid var(--fg3);
+  outline-offset: -1px;
+}
+.font-empty {
+  padding: 6px 8px;
+  color: var(--fg3);
+}
+
+/* Fermer : petite croix carrée en haut à droite des fenêtres. */
+.modal-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+}
+.modal-x:hover {
+  background: var(--fg);
+  color: var(--bg0);
+}
+/* Fenêtres sans bouton en bas : un peu d'air sous le contenu. */
+.modal.about,
+.modal.shortcuts,
+.modal.missing {
+  padding-bottom: 20px;
+}
+.modal-x ~ h3 {
+  padding-right: 56px;
+}
+
+/* ---------- Pistes son -------------------------------------------------------------- */
+
+.sound-rows {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-content: start;
+  max-height: 120px;
+  overflow-y: auto;
+  padding-bottom: 6px;
+}
+.sound-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sound-label.on {
+  color: var(--fg);
+}
+.sound-track {
+  grid-column: 3;
+  position: relative;
+  height: 26px;
+  margin-top: 4px;
+  background: var(--bg2);
+}
+.sound-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  background: var(--bg4);
+  color: var(--fg2);
+  cursor: grab;
+}
+.sound-clip.fixed {
+  cursor: pointer;
+}
+.sound-clip.sel {
+  background: var(--fg);
+  color: var(--bg0);
+}
+.sound-clip.muted {
+  opacity: 0.35;
+}
+.sound-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Bords : glisser pour couper le début ou la fin. */
+.sound-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.sound-edge.in {
+  left: 0;
+}
+.sound-edge.out {
+  right: 0;
+}
+.sound-edge:hover {
+  background: var(--fg3);
+}
+.sound-path {
+  margin: 8px 0 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--fg3);
+}
+
+/* ---------- Choix d'effet : un seul panneau ---------------------------------------- */
+
+.picker {
+  width: 460px;
+}
+.picker-head {
+  display: flex;
+  gap: 2px;
+  margin: 0 6px 6px;
+}
+.picker-head .picker-search {
+  flex: 1;
+  width: auto;
+  margin: 0;
+}
+.picker-extra-btn {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  background: var(--bg1);
+}
+.picker-extra-btn:hover {
+  background: var(--fg);
+  color: var(--bg0);
+}
+/* Tous les effets visibles, par catégorie, en deux colonnes. */
+.picker-grid {
+  column-count: 2;
+  column-gap: 2px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+.picker-cat {
+  break-inside: avoid;
+  padding-bottom: 6px;
+}
+.picker-cat h4 {
+  margin: 0;
+  padding: 6px 14px 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  color: var(--fg3);
+}
+.picker-cat .picker-item {
+  height: 30px;
 }

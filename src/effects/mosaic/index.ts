@@ -13,7 +13,7 @@ import tilesFrag from './tiles.frag?raw'
 export default defineEffect({
   id: 'mosaic',
   name: 'Mosaïque',
-  category: 'Tramage',
+  category: 'Pixels',
   description: 'Grille de formes (carré, croix, rond, losange) sur les tuiles sombres ou claires.',
   params: {
     gridMode: {

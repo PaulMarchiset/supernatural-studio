@@ -10,6 +10,7 @@ import { createGroupLayer, createRegion, duplicateLayer, findLayer, groupLayer, 
 import { makeView } from '../lib/view'
 import { OPEN_EFFECT_PICKER, isTextEntry } from './events'
 import { AboutDialog } from './AboutDialog'
+import { ShortcutsDialog } from './ShortcutsDialog'
 import { CanvasDialog } from './CanvasDialog'
 import { ExportDialog } from './ExportDialog'
 import { Icon } from './icons'
@@ -34,6 +35,7 @@ export function TitleBar() {
   const [open, setOpen] = useState<number | null>(null)
   const [exporting, setExporting] = useState(false)
   const [about, setAbout] = useState(false)
+  const [help, setHelp] = useState(false)
   const [canvasDialog, setCanvasDialog] = useState<'new' | 'format' | null>(null)
   const [maximized, setMaximized] = useState(false)
   const barRef = useRef<HTMLElement>(null)
@@ -84,8 +86,6 @@ export function TitleBar() {
     {
       label: 'Fichier',
       items: [
-        { label: 'À propos de Supernatural Studio', run: () => setAbout(true) },
-        'sep',
         { label: 'Nouveau projet…', shortcut: 'Ctrl+N', run: () => setCanvasDialog('new') },
         { label: 'Ouvrir…', shortcut: 'Ctrl+O', run: () => void actions.openMedia() },
         { label: 'Remplacer le média…', run: () => void actions.replaceMedia(), disabled: !replaceable },
@@ -96,6 +96,7 @@ export function TitleBar() {
         { label: 'Ouvrir un projet…', shortcut: 'Ctrl+Maj+O', run: () => void actions.openProject() },
         { label: 'Enregistrer', shortcut: 'Ctrl+S', run: () => void actions.saveProject() },
         { label: 'Enregistrer sous…', shortcut: 'Ctrl+Maj+S', run: () => void actions.saveProject(true) },
+        { label: 'Exporter le paquet (.pmp)…', run: () => void actions.exportPackage() },
         'sep',
         { label: 'Exporter…', shortcut: 'Ctrl+E', run: () => setExporting(true), disabled: !hasSource },
         'sep',
@@ -122,6 +123,7 @@ export function TitleBar() {
       label: 'Calque',
       items: [
         { label: 'Ajouter un média…', shortcut: 'Ctrl+Maj+M', run: () => void actions.addMedia(), disabled: !hasSource && !project.canvas },
+        { label: 'Ajouter un son…', run: () => void actions.addAudio(), disabled: !hasSource && !project.canvas },
         {
           label: 'Ajouter un effet…',
           shortcut: 'Maj+A',
@@ -173,6 +175,22 @@ export function TitleBar() {
         { label: 'Boucle', run: () => session.update({ loop: !loop }), checked: loop },
       ],
     },
+    {
+      label: 'Aide',
+      items: [
+        { label: 'Raccourcis', shortcut: 'F1', run: () => setHelp(true) },
+        {
+          label: 'Journal (bêta)…',
+          run: () =>
+            void platform
+              .journalPath()
+              .then((p) => platform.reveal(p, true))
+              .catch((e) => session.setStatus(`Journal : ${e instanceof Error ? e.message : String(e)}`, 'error')),
+        },
+        'sep',
+        { label: 'À propos de Supernatural Studio', run: () => setAbout(true) },
+      ],
+    },
   ]
 
   // Raccourcis propres aux menus (les autres sont dans App / les outils).
@@ -198,6 +216,7 @@ export function TitleBar() {
       else if (!mod && (e.key === 'Delete' || e.key === 'Backspace') && activeId) run(deleteActive)
       else if (!mod && e.key === 'Home') run(() => playback.seek(0))
       // Onglets
+      else if (!mod && e.key === 'F1') run(() => setHelp(true))
       else if (mod && k === 't') run(() => workspace.newTab())
       else if (mod && k === 'w') run(() => void workspace.close(workspace.activeId()))
       else if (mod && e.key === 'Tab') run(() => workspace.cycle(e.shiftKey ? -1 : 1))
@@ -300,6 +319,7 @@ export function TitleBar() {
       )}
       {exporting ? <ExportDialog onClose={() => setExporting(false)} /> : null}
       {about ? <AboutDialog onClose={() => setAbout(false)} /> : null}
+      {help ? <ShortcutsDialog onClose={() => setHelp(false)} /> : null}
       {canvasDialog ? <CanvasDialog mode={canvasDialog} onClose={() => setCanvasDialog(null)} /> : null}
     </header>
   )

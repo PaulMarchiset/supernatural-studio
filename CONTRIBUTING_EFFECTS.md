@@ -39,7 +39,7 @@ import frag from './mon-effet.frag?raw'
 export default defineEffect({
   id: 'mon-effet',          // = nom du dossier
   name: 'Mon effet',        // affiché (français)
-  category: 'Couleur',      // menu « + Effet » : Couleur, Tramage, Déformation, Région…
+  category: 'Couleur',      // menu « + Effet » : Couleur, Flou, Déformation, Mouvement, Pixels, Matière, Analyse…
   description: '…',
   params: { /* schéma, ordre = ordre d'affichage */ },
   passes: [{ frag }],       // exécutées dans l'ordre ; la dernière = résultat
@@ -133,7 +133,7 @@ déclarez vous-même l'uniform (`uniform sampler2D u_blurH;` ou `uniform highp
 sampler3D u_dots;` pour une texture 3D).
 
 `PassContext` (`ctx`) : `width`, `height` (cible), `inputWidth/Height`,
-`imageWidth/Height`, `pxScale`, `time`, `frame`, `fps`, `iteration`, `exporting`,
+`imageWidth/Height`, `pxScale`, `time`, `frame`, `fps`, `duration` (de la timeline), `iteration`, `exporting`,
 `layerId` (pour un état propre au calque côté Rust, ex. suivi en direct de Suivi).
 
 ### Textures fournies par l'effet
@@ -244,3 +244,9 @@ Ne contournez pas les règles (pas d'import du moteur, pas de modification du
 cœur). Écrivez le besoin précis (ex. « il me faut la sortie d'un autre calque »)
 dans les notes de session ou le message de fin : la session « cœur » étendra
 le contrat de façon rétro-compatible.
+
+### Champ police
+
+Un paramètre `text` avec `font: true` s'affiche comme un champ Police avec recherche parmi les
+polices installées (`platform.fonts()`, noms de famille CSS). Le shader n'en reçoit rien : lisez-le
+dans une texture (`textures`, OffscreenCanvas), comme les effets Texte et Anneaux.

@@ -5,10 +5,11 @@
 import { hasMedia } from '../document/media'
 import type { DocumentStore } from '../document/store'
 import type { SessionStore } from '../document/session'
+import type { AudioPlayer } from '../media/audio'
 import type { MediaManager } from '../media/manager'
 import type { Playback } from '../ui/services'
 
-export function createPlayback(store: DocumentStore, session: SessionStore, media: MediaManager): Playback {
+export function createPlayback(store: DocumentStore, session: SessionStore, media: MediaManager, audio: AudioPlayer): Playback {
   let token = 0
 
   const snap = (t: number) => {
@@ -19,6 +20,7 @@ export function createPlayback(store: DocumentStore, session: SessionStore, medi
 
   const pause = () => {
     token++
+    audio.stop()
     session.update((s) => ({ playing: false, time: snap(s.time) }))
   }
 
@@ -32,6 +34,7 @@ export function createPlayback(store: DocumentStore, session: SessionStore, medi
       if (t >= duration) {
         if (!session.get().loop) return pause()
         t = t % duration
+        audio.start(store.get(), t)
       }
       session.update({ time: t })
       requestAnimationFrame(tick)
@@ -57,6 +60,7 @@ export function createPlayback(store: DocumentStore, session: SessionStore, medi
         index = 0
         start = 0
         t0 = performance.now()
+        audio.start(store.get(), 0)
       }
       session.update({ time: index / fps })
       // N'affiche pas plus vite que la source : attend l'heure de la trame suivante.
@@ -71,6 +75,7 @@ export function createPlayback(store: DocumentStore, session: SessionStore, medi
     const { duration } = store.get().timeline
     if (session.get().time >= duration - 1e-3) session.update({ time: 0 })
     session.update({ playing: true })
+    audio.start(store.get(), session.get().time)
     if (media.isVideo) void playVideo(my)
     else playStill(my)
   }

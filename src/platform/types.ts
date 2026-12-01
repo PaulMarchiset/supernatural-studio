@@ -74,7 +74,10 @@ export interface VideoExportOptions {
   fps: number
   /** h264 → MP4 (Instagram) ; prores → MOV ProRes 422 HQ (DaVinci). */
   codec: 'h264' | 'prores'
-  audio?: { path: string; start: number; duration: number } | null
+  /** Crédits de l'auteur (metadata artist / copyright). */
+  credit?: string | null
+  /** Sons à mixer (io/sound.rs) ; vide = sans son. */
+  sounds: { path: string; offset: number; at: number; length: number; gain: number; fadeIn: number; fadeOut: number }[]
 }
 
 /** Résultat d'une analyse vidéo (voir src-tauri/src/analysis.rs). */
@@ -118,6 +121,11 @@ export interface Platform {
     isMaximized(): Promise<boolean>
     /** Notifié quand la fenêtre change de taille (agrandie / restaurée). */
     onResized(cb: () => void): () => void
+    /**
+     * Fermeture de la fenêtre ou de l'app demandée (croix, Alt+F4, ⌘Q…) :
+     * `guard` décide (true : on quitte). Renvoie la fonction de désabonnement.
+     */
+    onQuitRequest(guard: () => Promise<boolean>): () => void
   }
 
   /** Ouvre un fichier exporté (application par défaut) ou montre son dossier. */
@@ -125,16 +133,44 @@ export interface Platform {
   /** Ouvre une adresse https dans le navigateur par défaut. */
   openUrl(url: string): Promise<void>
 
-  /** Journal côté système (terminal de `tauri dev`), pour diagnostiquer le front. */
+  /** Journal côté système (terminal de `tauri dev` et fichier journal de l'app). */
   log(level: 'info' | 'warn' | 'error', message: string): void
+  /** Chemin du fichier journal (Aide → Journal). */
+  journalPath(): Promise<string>
 
   pickOpenFile(opts: { title: string; filters: FileFilter[] }): Promise<string | null>
   /** Sélection multiple (un onglet par fichier). */
   pickOpenFiles(opts: { title: string; filters: FileFilter[] }): Promise<string[]>
   /** Question oui / non (dialogue natif). */
   confirm(opts: { title: string; message: string; ok: string; cancel: string }): Promise<boolean>
+  /** Question à trois réponses (dialogue natif). */
+  choose(opts: { title: string; message: string; yes: string; no: string; cancel: string }): Promise<'yes' | 'no' | 'cancel'>
+  /** Copies de secours des projets non enregistrés (dossier de données de l'app). */
+  recovery: {
+    list(): Promise<{ id: string; contents: string }[]>
+    write(id: string, contents: string): Promise<void>
+    remove(id: string): Promise<void>
+  }
   pickSaveFile(opts: { title: string; defaultPath?: string; filters: FileFilter[] }): Promise<string | null>
   readText(path: string): Promise<string>
+  /** Fichiers : existence, recherche par nom (dossiers et sous-dossiers). */
+  files: {
+    exist(paths: string[]): Promise<boolean[]>
+    find(roots: string[], names: string[]): Promise<(string | null)[]>
+  }
+  /** Familles de polices installées sur l'ordinateur (triées). */
+  fonts(): Promise<string[]>
+  /** Fichiers de réglages de l'app (préréglages…), par nom. */
+  settings: {
+    read(name: string): Promise<string | null>
+    write(name: string, contents: string): Promise<void>
+  }
+  /** Paquets .pmp (projet + médias, zip). */
+  packages: {
+    write(dest: string, project: string, files: { src: string; name: string }[]): Promise<void>
+    /** Décompresse à côté du paquet ; renvoie le chemin de son project.pmx. */
+    open(path: string): Promise<string>
+  }
   writeText(path: string, contents: string): Promise<void>
   /** Fichiers déposés sur la fenêtre. Renvoie la fonction de désabonnement. */
   onFileDrop(cb: (paths: string[]) => void): () => void
@@ -166,7 +202,10 @@ export interface Platform {
 
   /** Trame sRGB u16 (16 bits) ou u8. */
   /** `dpi` : résolution d'impression inscrite dans le fichier. f32 linéaire : TIFF uniquement. */
-  exportImage(path: string, format: 'png' | 'tiff', frame: PixelFrame, opts?: { dpi?: number }): Promise<void>
+  exportImage(path: string, format: 'png' | 'tiff', frame: PixelFrame, opts?: { dpi?: number; credit?: string }): Promise<void>
+
+  /** Son d'un fichier (vidéo ou audio) pour l'aperçu : PCM s16le stéréo 48 kHz. */
+  audio: { decode(path: string): Promise<ArrayBuffer> }
 
   videoExport: {
     begin(opts: VideoExportOptions): Promise<number>

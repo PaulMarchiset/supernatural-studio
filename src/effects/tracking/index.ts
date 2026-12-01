@@ -20,7 +20,7 @@ const analysed = (p: ResolvedParams) => trackInfo(p.analysis) !== null
 export default defineEffect({
   id: 'tracking',
   name: 'Suivi',
-  category: 'Graphisme',
+  category: 'Analyse',
   description: 'Points détectés, cadres, coordonnées et arcs pointillés, façon vision par ordinateur.',
   params: {
     count: { type: 'int', label: 'Points', group: 'Détection', default: 40, min: 1, max: MAX_POINTS, step: 1, animatable: true },

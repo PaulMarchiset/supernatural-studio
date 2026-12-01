@@ -108,6 +108,8 @@ export interface TextParam extends ParamBase {
   type: 'text'
   default: string
   multiline?: boolean
+  /** Nom de police : champ avec recherche parmi les polices installées. */
+  font?: boolean
   /** Animable en escalier : le texte change à chaque image-clé. */
   animatable?: boolean
 }

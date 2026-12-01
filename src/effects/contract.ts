@@ -46,6 +46,8 @@ export interface PassContext {
   time: number
   frame: number
   fps: number
+  /** Durée de la timeline (s) : longueur d'une boucle par défaut. */
+  duration: number
   /** Indice d'itération pour une passe répétée (0..repeat-1). */
   iteration: number
   /** true pendant un export pleine résolution. */

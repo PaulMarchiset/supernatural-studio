@@ -12,6 +12,8 @@ import type { AnalysisInfo } from '../effects/contract'
 import type { EffectRegistry } from '../effects/registry'
 import type { Platform } from '../platform/types'
 import type { ToolRegistry } from '../tools/registry'
+import type { Preset } from '../document/presets'
+import type { EffectLayer } from '../document/types'
 
 export type ExportKind = 'png' | 'tiff' | 'h264' | 'prores'
 
@@ -20,6 +22,12 @@ export interface ExportOptions {
   depth: 16 | 32
   /** Images : résolution d'impression inscrite dans le fichier. */
   dpi: number
+  /** Crédits de l'auteur (ex. « © 2026 Nom »), écrits dans les métadonnées (Author / Artist, Copyright). */
+  credit?: string
+  /** Crédits incrustés en bas de l'image (null : seulement dans les métadonnées). */
+  burn?: 'left' | 'center' | 'right' | null
+  /** Police des crédits incrustés (famille installée ; absente = celle de l'app). */
+  burnFont?: string
 }
 
 export interface ExportProgress {
@@ -41,10 +49,26 @@ export interface AppActions {
   placeMedia(): Promise<void>
   /** « Ajouter un média » : nouveau calque média au-dessus du calque actif (dialogue si pas de chemin). */
   addMedia(path?: string): Promise<void>
+  /** « Ajouter un son » : piste son posée à la tête de lecture (dialogue si pas de chemin). */
+  addAudio(path?: string): Promise<void>
+  /** Forme d'onde d'un fichier son (crêtes 0..1) et sa durée, une fois décodé. */
+  soundPeaks(path: string): Promise<{ peaks: Float32Array; duration: number }>
   /** « Remplacer le média » du calque média donné, sinon de l'actif (ou du seul du projet). */
   replaceMedia(layerId?: string, path?: string): Promise<void>
   openProject(path?: string): Promise<void>
   saveProject(saveAs?: boolean): Promise<void>
+  /** Paquet .pmp : le projet et tous ses médias dans un seul fichier, à envoyer. */
+  exportPackage(): Promise<void>
+  /** Fenêtre « Médias introuvables » : chercher le fichier d'un calque (relie aussi ceux du même dossier). */
+  relinkMissing(layerId: string): Promise<void>
+  /** Ferme la fenêtre « Médias introuvables » (les calques restent vides, marqués d'une alerte). */
+  dismissMissing(): void
+  /** Rouvre la fenêtre « Médias introuvables ». */
+  showMissing(): void
+  /** Chemin du .pmx de l'onglet (null : jamais enregistré). */
+  projectPath(): string | null
+  /** Rouvre une copie de secours : projet non enregistré, rattaché à son .pmx d'origine s'il en avait un. */
+  restoreProject(contents: string, path: string | null): void
   /** Export : renvoie le chemin écrit, ou null si annulé par l'utilisateur. */
   exportMedia(
     kind: ExportKind,
@@ -76,6 +100,32 @@ export interface TabInfo {
   kind: 'image' | 'video' | 'none'
 }
 
+/** Question posée dans l'app (app/dialogs.ts, affichée par AppDialog). */
+export interface DialogButton {
+  value: string
+  label: string
+  primary?: boolean
+  danger?: boolean
+}
+
+export interface DialogRequest {
+  id: number
+  title: string
+  message: string
+  buttons: DialogButton[]
+  /** Valeur renvoyée par Échap ou un clic à côté. */
+  cancel: string
+}
+
+/** Projet non enregistré retrouvé au lancement (copie de secours). */
+export interface RecoveryItem {
+  id: string
+  name: string
+  /** .pmx d'origine (null : jamais enregistré). */
+  path: string | null
+  savedAt: number
+}
+
 /** Onglets : un projet complet par onglet ; seul l'actif est monté. */
 export interface WorkspaceApi {
   tabs(): TabInfo[]
@@ -91,10 +141,28 @@ export interface WorkspaceApi {
   newTab(): void
   /** Demande confirmation si l'onglet a des modifications non enregistrées. */
   close(id: string): Promise<void>
+  /** Copies de secours en attente d'une réponse (fenêtre Récupération). */
+  recoveryItems(): RecoveryItem[]
+  /** Rouvre les copies `ids` puis efface toutes les copies trouvées au lancement. */
+  resolveRecovery(ids: string[]): Promise<void>
+  /** Question en attente (confirmations, fermeture), ou null. */
+  dialog(): DialogRequest | null
+  answerDialog(value: string): void
+}
+
+/** Préréglages d'effets, partagés par tous les onglets (app/presets.ts). */
+export interface PresetsApi {
+  list(): Preset[]
+  version(): number
+  subscribe(fn: () => void): () => void
+  /** Enregistre les réglages du calque sous ce nom (remplace un préréglage du même nom et du même effet). */
+  save(layer: EffectLayer, name: string): Preset
+  remove(id: string): void
 }
 
 export interface Services {
   platform: Platform
+  presets: PresetsApi
   store: DocumentStore
   session: SessionStore
   effects: EffectRegistry

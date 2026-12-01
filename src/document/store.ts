@@ -128,5 +128,11 @@ export class DocumentStore {
     this.emitter.emit(this.state)
   }
 
+  /** Marque l'état courant comme non enregistré (projet récupéré après un plantage). */
+  markUnsaved(): void {
+    this.savedRevision = -1
+    this.emitter.emit(this.state)
+  }
+
   isDirty = (): boolean => this.revision !== this.savedRevision
 }

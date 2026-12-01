@@ -20,7 +20,7 @@ const sideOf = (v: unknown, fallback: number) => Number(v) || fallback
 export default defineEffect({
   id: 'dither',
   name: 'Tramage',
-  category: 'Tramage',
+  category: 'Pixels',
   description: 'Bayer, bruit bleu, points fractals ou diffusion d’erreur ; par canal, palette ou dégradé.',
   params: {
     method: {

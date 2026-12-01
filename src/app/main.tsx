@@ -8,6 +8,8 @@ import type { SessionStore } from '../document/session'
 import { createPlatform, type Platform } from '../platform'
 import { App } from '../ui/App'
 import type { WorkspaceApi } from '../ui/services'
+import { effectRegistry } from '../effects/registry'
+import { checkShaders } from '../engine/selfcheck'
 import { createWorkspace } from './workspace'
 
 /**
@@ -63,6 +65,21 @@ function boot(): WorkspaceApi {
   platform.onFileDrop((paths) => void ws.dropPaths(paths))
   // Double-clic sur un .pmx, « Ouvrir avec » sur une image ou une vidéo : un onglet par fichier.
   platform.onOpenRequest((paths) => void ws.openPaths(paths))
+  // Fermer (croix, Alt+F4, ⌘Q) : proposer d'enregistrer les projets modifiés.
+  platform.window.onQuitRequest(() => ws.guardQuit())
+  // Copies de secours d'un lancement qui s'est mal terminé (plantage, coupure).
+  void ws.recover().catch((e) => platform.log('error', `récupération : ${String(e)}`))
+  // Dev : tous les shaders d'effets compilés au lancement (au repos), erreurs dans le journal et en bas.
+  if (import.meta.env.DEV)
+    setTimeout(
+      () =>
+        void checkShaders(effectRegistry.list()).then((problems) => {
+          for (const p of problems) platform.log('error', `shader ${p.effect} (passe ${p.pass}) :\n${p.log}`)
+          if (problems.length) ws.active().session.setStatus(`Shader en erreur : ${[...new Set(problems.map((p) => p.effect))].join(', ')}`, 'error')
+          else platform.log('info', `shaders : ${effectRegistry.list().length} effets compilés sans erreur`)
+        }),
+      1500,
+    )
   // Accès console pour le debug (window.cfx.active().store.get(), etc.).
   if (import.meta.env.DEV) (window as unknown as { cfx: unknown }).cfx = ws
   return ws.api

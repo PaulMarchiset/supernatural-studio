@@ -1,4 +1,4 @@
-// Poignées des systèmes d'anneaux de l'effet « Rotation d'anneaux ».
+// Poignées des systèmes d'anneaux de l'effet « Anneaux » (shape-rotate).
 // Clic dans le vide = ajouter un centre, glisser une poignée = déplacer,
 // Alt+clic ou Suppr (centre sélectionné) = supprimer, molette sur une poignée
 // = rayon de ce système, Maj+molette = nombre d'anneaux. Centres animés (◆ du
